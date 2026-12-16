@@ -1,4 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+function pageFromPath(path) {
+  if (path === '/signin') return 'signin';
+  if (path === '/signup') return 'signup';
+  if (path === '/admin/login') return 'adminSignin';
+  if (path === '/dashboard') return 'dashboard';
+  if (path === '/admin') return 'admin';
+  return 'home';
+}
+
+function pathForPage(page) {
+  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin' })[page] || '/';
+}
 
 function Brand({ light = false }) {
   return <a className={`brand ${light ? 'brand-light' : ''}`} href="#home" onClick={e => e.preventDefault()}><span className="brand-mark">m</span><span>meet my teacher<span className="brand-dot">.</span></span></a>;
@@ -9,13 +24,72 @@ function Button({ children, onClick, variant = 'primary', type = 'button' }) {
 }
 
 export default function App() {
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState(() => pageFromPath(window.location.pathname));
   const [authMode, setAuthMode] = useState('student');
   const [message, setMessage] = useState('');
-  const go = (next, mode = 'student') => { setMessage(''); setAuthMode(mode); setPage(next); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const [currentUser, setCurrentUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(page === 'dashboard' || page === 'admin');
 
-  if (page === 'signin' || page === 'signup') return <AuthPage page={page} mode={authMode} setMode={setAuthMode} go={go} message={message} setMessage={setMessage} />;
-  if (page === 'success') return <SuccessPage go={go} />;
+  const go = (next, mode = 'student', replace = false) => {
+    setMessage('');
+    setAuthMode(mode);
+    setPage(next);
+    const path = pathForPage(next);
+    if (window.location.pathname !== path) {
+      window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    const handlePopState = () => setPage(pageFromPath(window.location.pathname));
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!['dashboard', 'admin'].includes(page)) return;
+    if (currentUser) {
+      if (page === 'admin' && currentUser.role !== 'admin') go('dashboard', 'student', true);
+      if (page === 'dashboard' && currentUser.role === 'admin') go('admin', 'student', true);
+      return;
+    }
+    let active = true;
+    setCheckingSession(true);
+    fetch(`${API_URL}/api/auth/me`, { credentials: 'include' })
+      .then(async response => {
+        if (!response.ok) throw new Error('not signed in');
+        return response.json();
+      })
+      .then(data => {
+        if (!active) return;
+        setCurrentUser(data.user);
+        if (page === 'admin' && data.user.role !== 'admin') go('dashboard', 'student', true);
+        if (page === 'dashboard' && data.user.role === 'admin') go('admin', 'student', true);
+      })
+      .catch(() => { if (active) go(page === 'admin' ? 'adminSignin' : 'signin', 'student', true); })
+      .finally(() => { if (active) setCheckingSession(false); });
+    return () => { active = false; };
+  }, [page, currentUser]);
+
+  const signOut = async () => {
+    try { await fetch(`${API_URL}/api/auth/signout`, { method: 'POST', credentials: 'include' }); } finally {
+      setCurrentUser(null);
+      go('home', 'student', true);
+    }
+  };
+
+  if (page === 'signin' || page === 'signup' || page === 'adminSignin') {
+    return <AuthPage page={page} mode={authMode} setMode={setAuthMode} go={go} message={message} setMessage={setMessage} onAuthenticated={user => { setCurrentUser(user); go(user.role === 'admin' ? 'admin' : 'dashboard'); }} />;
+  }
+  if (page === 'admin') {
+    if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening the admin dashboard…</main>;
+    return <AdminDashboard user={currentUser} onSignOut={signOut} />;
+  }
+  if (page === 'dashboard') {
+    if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your dashboard…</main>;
+    return <Dashboard user={currentUser} onSignOut={signOut} />;
+  }
   return <Landing go={go} />;
 }
 
@@ -28,23 +102,98 @@ function Landing({ go }) {
     <section className="how-section" id="how"><div className="section-kicker">A little less searching. A lot more learning.</div><h2>Learning that starts<br/>with <em>what you need.</em></h2><div className="feature-grid"><article><span className="feature-number">01</span><div className="feature-icon mint-icon">⌕</div><h3>Tell us what’s tricky</h3><p>Choose your level, subject and the exact topic you want to feel more confident about.</p><span className="feature-underline"/></article><article><span className="feature-number">02</span><div className="feature-icon peach-icon">✳</div><h3>Meet your kind of teacher</h3><p>See teachers ranked by fit, with clear reasons for every recommendation.</p><span className="feature-underline"/></article><article><span className="feature-number">03</span><div className="feature-icon blue-icon">↗</div><h3>Keep the progress going</h3><p>Book a session, pick up helpful resources, and see how far you’ve come.</p><span className="feature-underline"/></article></div></section>
     <section className="match-banner" id="teachers"><div><div className="eyebrow light"><span className="eyebrow-dot"/> NOT JUST ANOTHER DIRECTORY</div><h2>A match should<br/>mean <em>something.</em></h2><p>We look beyond a subject name. Your teacher match considers your topic, level, schedule and the experience of other learners.</p><Button variant="light" onClick={() => go('signup')}>Find your match <span>↗</span></Button></div><div className="banner-score"><div className="banner-score-head">How your match adds up <span>ⓘ</span></div><MatchBar label="Subject match" score="30%" width="88%"/><MatchBar label="Topic expertise" score="30%" width="96%"/><MatchBar label="Your level" score="20%" width="76%"/><MatchBar label="Availability" score="10%" width="68%"/><div className="banner-total"><span>YOUR MATCH SCORE</span><b>98<span>%</span></b></div></div></section>
     <section className="bottom-cta" id="about"><p>YOUR NEXT “OH, I GET IT” MOMENT IS OUT THERE.</p><h2>Let’s find the right<br/><em>person for it.</em></h2><Button onClick={() => go('signup')}>Get started — it’s free <span>↗</span></Button></section>
-    <footer className="marketing-footer"><Brand/><span>For the moments you need a little help.</span><span>© 2026 Meet My Teacher</span></footer>
+    <footer className="marketing-footer"><Brand/><span>For the moments you need a little help.</span><button className="text-btn" onClick={() => go('adminSignin')}>Admin sign in</button><span>© 2026 Meet My Teacher</span></footer>
   </div>;
 }
 function MatchBar({ label, score, width }) { return <div className="match-bar"><div><span>{label}</span><b>{score}</b></div><div className="bar-track"><i style={{ width }}/></div></div>; }
 
-function AuthPage({ page, mode, setMode, go, message, setMessage }) {
+function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticated }) {
   const signup = page === 'signup';
-  const submit = e => { e.preventDefault(); setMessage(signup ? 'Your account is ready to set up. Authentication will connect with the project backend later.' : 'Sign-in is ready to connect to your account once authentication is wired up.'); };
-  return <main className="auth-layout"><section className="auth-story"><Brand light/><button className="auth-home" onClick={() => go('home')}>← Back to home</button><div className="story-copy"><span className="eyebrow light"><span className="eyebrow-dot"/> A BETTER WAY TO LEARN</span><h1>Good things<br/>happen when<br/>learning feels<br/><em>like you.</em></h1><p>Find the right person for the thing you’re ready to understand.</p><div className="story-decoration"><span className="deco-star">✳</span><span className="deco-orbit"/></div></div><div className="auth-story-foot"><span>✳</span> LEARNING, MADE PERSONAL</div></section><section className="auth-main"><div className="auth-switch">{signup ? 'Already have an account?' : 'New around here?'} <button onClick={() => go(signup ? 'signin' : 'signup', mode)}>{signup ? 'Sign in' : 'Create an account'}</button></div><div className="auth-content"><div className="auth-intro"><span className="eyebrow"><span className="eyebrow-dot"/> {signup ? 'YOUR NEXT CHAPTER STARTS HERE' : 'WELCOME BACK'}</span><h2>{signup ? <>Let’s get you <em>started.</em></> : <>Good to have<br/><em>you back.</em></>}</h2><p>{signup ? 'Create your free account. The right teacher is closer than you think.' : 'Sign in to pick up right where your learning left off.'}</p></div><div className="auth-role"><span>I'M HERE AS A</span><div><button className={mode === 'student' ? 'active' : ''} onClick={() => setMode('student')}><span>✎</span> Student</button><button className={mode === 'teacher' ? 'active' : ''} onClick={() => setMode('teacher')}><span>✳</span> Teacher</button></div></div><form className="auth-form" onSubmit={submit}>
-      {signup && <label className="auth-field"><span>Full name</span><input required autoComplete="name" placeholder="Your name"/></label>}
-      <label className="auth-field"><span>Email</span><input required type="email" autoComplete="email" placeholder={mode === 'student' ? 'you@example.com' : 'you@school.edu.np'}/></label>
-      <label className="auth-field"><span>Password</span><input required type="password" minLength="8" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'At least 8 characters' : 'Enter your password'}/></label>
-      {!signup && <div className="auth-options"><label className="remember"><input type="checkbox" defaultChecked/> <span>Keep me signed in</span></label><button type="button" className="forgot" onClick={() => setMessage('Password reset will be available when email authentication is connected.')}>Forgot password?</button></div>}
+  const adminPortal = page === 'adminSignin';
+  const [submitting, setSubmitting] = useState(false);
+  const submit = async e => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setMessage('');
+    const form = new FormData(e.currentTarget);
+    const payload = { email: form.get('email'), password: form.get('password') };
+    if (signup) Object.assign(payload, { name: form.get('name'), role: mode });
+    else {
+      payload.remember = form.get('remember') === 'on';
+      if (adminPortal) payload.adminPortal = true;
+    }
+    try {
+      const response = await fetch(`${API_URL}/api/auth/${signup ? 'signup' : 'signin'}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not authenticate. Please try again.');
+      onAuthenticated(data.user);
+    } catch (error) {
+      setMessage(error instanceof TypeError ? 'Could not reach the server. Start the API and try again.' : error.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  return <main className="auth-layout"><section className="auth-story"><Brand light/><button className="auth-home" onClick={() => go('home')}>← Back to home</button><div className="story-copy"><span className="eyebrow light"><span className="eyebrow-dot"/> {adminPortal ? 'PLATFORM ADMINISTRATION' : 'A BETTER WAY TO LEARN'}</span><h1>{adminPortal ? <>Manage<br/>learning<br/>that moves<br/><em>everyone.</em></> : <>Good things<br/>happen when<br/>learning feels<br/><em>like you.</em></>}</h1><p>{adminPortal ? 'Secure access for Meet My Teacher platform administrators.' : 'Find the right person for the thing you’re ready to understand.'}</p><div className="story-decoration"><span className="deco-star">✳</span><span className="deco-orbit"/></div></div><div className="auth-story-foot"><span>✳</span> LEARNING, MADE PERSONAL</div></section><section className="auth-main"><div className="auth-switch">{adminPortal ? <>Platform admin? <button onClick={() => go('signin')}>Use regular sign-in</button></> : <>{signup ? 'Already have an account?' : 'New around here?'} <button onClick={() => go(signup ? 'signin' : 'signup', mode)}>{signup ? 'Sign in' : 'Create an account'}</button></>}</div><div className="auth-content"><div className="auth-intro"><span className="eyebrow"><span className="eyebrow-dot"/> {adminPortal ? 'ADMIN ACCESS' : signup ? 'YOUR NEXT CHAPTER STARTS HERE' : 'WELCOME BACK'}</span><h2>{adminPortal ? <>Admin <em>sign in.</em></> : signup ? <>Let’s get you <em>started.</em></> : <>Good to have<br/><em>you back.</em></>}</h2><p>{adminPortal ? 'Sign in with an account that has administrator access.' : signup ? 'Create your free account. The right teacher is closer than you think.' : 'Sign in to pick up right where your learning left off.'}</p></div>{!adminPortal && <div className="auth-role"><span>I'M HERE AS A</span><div><button className={mode === 'student' ? 'active' : ''} onClick={() => setMode('student')}><span>✎</span> Student</button><button className={mode === 'teacher' ? 'active' : ''} onClick={() => setMode('teacher')}><span>✳</span> Teacher</button></div></div>}<form className="auth-form" onSubmit={submit}>
+      {signup && <label className="auth-field"><span>Full name</span><input name="name" required autoComplete="name" maxLength="100" placeholder="Your name"/></label>}
+      <label className="auth-field"><span>Email</span><input name="email" required type="email" autoComplete="email" placeholder={mode === 'student' ? 'you@example.com' : 'you@school.edu.np'}/></label>
+      <label className="auth-field"><span>Password</span><input name="password" required type="password" minLength="8" maxLength="128" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'At least 8 characters' : 'Enter your password'}/></label>
+      {!signup && <div className="auth-options"><label className="remember"><input name="remember" type="checkbox" defaultChecked/> <span>Keep me signed in</span></label><button type="button" className="forgot" onClick={() => setMessage('Password reset is not configured yet. Contact platform support for help.')}>Forgot password?</button></div>}
       {signup && <label className="remember terms"><input required type="checkbox"/> <span>I agree to the <a href="#terms" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Terms of Service</a> and <a href="#privacy" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Privacy Policy</a>.</span></label>}
-      <button className="auth-submit" type="submit">{signup ? 'Create account' : 'Sign in'} <span>↗</span></button>
+      <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Please wait…' : signup ? 'Create account' : adminPortal ? 'Sign in to admin' : 'Sign in'} <span>↗</span></button>
       {message && <div className="auth-message" role="status">{message}</div>}
-    </form><div className="auth-divider"><span>OR CONTINUE WITH</span></div><button className="google-button" type="button" onClick={() => setMessage('Google sign-in will be enabled when authentication is connected.')}><span className="google-g">G</span> Continue with Google</button><div className="auth-help">Having trouble {signup ? 'creating an account' : 'signing in'}? Contact your school coordinator or <a href="mailto:hello@meetmyteacher.com">platform support</a>.</div></div><footer className="auth-footer"><span>© 2026 Meet My Teacher</span><span><i/> Your details stay yours.</span></footer></section></main>;
+    </form>{!adminPortal && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><button className="google-button" type="button" onClick={() => setMessage('Google sign-in is not configured yet.')}><span className="google-g">G</span> Continue with Google</button></>}<div className="auth-help">Having trouble {signup ? 'creating an account' : 'signing in'}? Contact your school coordinator or <a href="mailto:hello@meetmyteacher.com">platform support</a>.</div></div><footer className="auth-footer"><span>© 2026 Meet My Teacher</span><span><i/> Your details stay yours.</span></footer></section></main>;
 }
 
-function SuccessPage({ go }) { return <div className="success-page"><Brand/><div className="success-card"><span className="success-icon">✓</span><div className="eyebrow"><span className="eyebrow-dot"/> READY WHEN YOU ARE</div><h1>Thanks for <em>stopping by.</em></h1><p>These screens are ready for the authentication and project workflow to be connected.</p><Button onClick={() => go('home')}>Back to home ↗</Button></div></div>; }
+function Dashboard({ user, onSignOut }) {
+  const isTeacher = user.role === 'teacher';
+  return <main className="dashboard-page">
+    <header className="dashboard-nav"><Brand/><div className="dashboard-account"><span className="dashboard-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header>
+    <section className="dashboard-welcome"><span className="eyebrow"><span className="eyebrow-dot"/> {isTeacher ? 'TEACHER WORKSPACE' : 'STUDENT WORKSPACE'}</span><h1>Welcome back, <em>{user.name.split(' ')[0]}.</em></h1><p>{isTeacher ? 'Your teaching workspace is ready. New students and sessions will appear here.' : 'Your learning dashboard is ready. Find a teacher and keep your progress moving.'}</p></section>
+    <section className="dashboard-grid">
+      <article className="dashboard-card dashboard-card-feature"><span className="dashboard-icon">{isTeacher ? '✳' : '⌕'}</span><div><h2>{isTeacher ? 'Your teaching space' : 'Find your teacher'}</h2><p>{isTeacher ? 'Manage your profile and share the subjects you teach.' : 'Tell us what you’re working on and we’ll help you find the right match.'}</p></div><span className="dashboard-card-arrow">↗</span></article>
+      <article className="dashboard-card"><span className="dashboard-stat">0</span><h2>{isTeacher ? 'New requests' : 'Your sessions'}</h2><p>Nothing here yet. Your activity will show up as you get started.</p></article>
+      <article className="dashboard-card"><span className="dashboard-stat dashboard-stat-text">{user.role}</span><h2>Account type</h2><p>Signed in as {user.email}</p></article>
+    </section>
+  </main>;
+}
+
+function AdminDashboard({ user, onSignOut }) {
+  const [overview, setOverview] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/api/admin/overview`, { credentials: 'include' })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load the admin overview.');
+        return data;
+      })
+      .then(data => { if (active) setOverview(data); })
+      .catch(reason => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, []);
+
+  const metrics = overview ? [
+    ['All accounts', overview.totalUsers],
+    ['Students', overview.students],
+    ['Teachers', overview.teachers],
+    ['Admins', overview.admins],
+  ] : [];
+
+  return <main className="dashboard-page admin-dashboard">
+    <header className="dashboard-nav"><Brand/><div className="dashboard-account"><span className="dashboard-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header>
+    <section className="dashboard-welcome"><span className="eyebrow"><span className="eyebrow-dot"/> ADMIN WORKSPACE</span><h1>Platform <em>overview.</em></h1><p>Manage Meet My Teacher accounts and monitor your learning community.</p></section>
+    {error && <div className="admin-notice" role="alert">{error}</div>}
+    <section className="admin-metrics" aria-label="Platform account totals">
+      {metrics.length ? metrics.map(([label, value]) => <article className="dashboard-card admin-metric" key={label}><span className="dashboard-stat">{value}</span><h2>{label}</h2></article>) : !error && <p className="admin-loading">Loading account totals…</p>}
+    </section>
+    <section className="dashboard-card admin-account-card"><span className="dashboard-icon">⌘</span><div><h2>Administrator account</h2><p>Signed in as {user.email}. Admin data is protected by your server-side account role.</p></div></section>
+  </main>;
+}
