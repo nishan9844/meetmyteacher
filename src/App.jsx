@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { LearningRequirementPage, RecommendedTeachersPage, TeacherProfilePage, teachers } from './DiscoveryPages.jsx';
+import AdminDashboard from './AdminDashboard.jsx';
+import {
+  LearningRequirementPage,
+  RecommendedTeachersPage,
+  StudentProgressTab,
+  StudentQuizzesTab,
+  StudentSessionsTab,
+  TeacherProfilePage,
+  teachers,
+} from './DiscoveryPages.jsx';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
@@ -37,6 +46,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(protectedPages.includes(page));
   const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
   const [selectedTeacher, setSelectedTeacher] = useState(teachers[0]);
+  const [studentTab, setStudentTab] = useState('find');
 
   const go = (next, mode = 'student', replace = false) => {
     setMessage('');
@@ -88,6 +98,15 @@ export default function App() {
     }
   };
 
+  const handleStudentTab = tab => {
+    setStudentTab(tab);
+    if (tab === 'find') {
+      go('requirements');
+    } else {
+      go('dashboard');
+    }
+  };
+
   if (page === 'signin' || page === 'signup' || page === 'adminSignin') {
     return <AuthPage page={page} mode={authMode} setMode={setAuthMode} go={go} message={message} setMessage={setMessage} onAuthenticated={user => { setCurrentUser(user); go(user.role === 'admin' ? 'admin' : 'dashboard'); }} />;
   }
@@ -97,13 +116,25 @@ export default function App() {
   }
   if (page === 'dashboard') {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your dashboard…</main>;
+    if (currentUser.role === 'student') {
+      if (studentTab === 'sessions') {
+        return <StudentSessionsTab user={currentUser} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+      }
+      if (studentTab === 'quizzes') {
+        return <StudentQuizzesTab user={currentUser} needs={learningNeeds} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+      }
+      if (studentTab === 'progress') {
+        return <StudentProgressTab user={currentUser} needs={learningNeeds} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+      }
+      return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => setStudentTab('sessions')} onTabChange={handleStudentTab} onSignOut={signOut} />;
+    }
     return <Dashboard user={currentUser} onSignOut={signOut} onFindTeacher={() => go('requirements')} onOpenMatches={() => go('teachers')} onOpenProfile={() => { setSelectedTeacher(teachers[0]); go('teacherProfile'); }} />;
   }
   if (['requirements', 'teachers', 'teacherProfile'].includes(page)) {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your learning space…</main>;
-    if (page === 'requirements') return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => go('dashboard')} onSignOut={signOut}/>;
-    if (page === 'teachers') return <RecommendedTeachersPage user={currentUser} needs={learningNeeds} onBack={() => go('requirements')} onProfile={teacher => { setSelectedTeacher(teacher); go('teacherProfile'); }} onSignOut={signOut}/>;
-    return <TeacherProfilePage user={currentUser} teacher={selectedTeacher} needs={learningNeeds} onBack={() => go('teachers')} onSignOut={signOut}/>;
+    if (page === 'requirements') return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => handleStudentTab('sessions')} onTabChange={handleStudentTab} onSignOut={signOut}/>;
+    if (page === 'teachers') return <RecommendedTeachersPage user={currentUser} needs={learningNeeds} onBack={() => go('requirements')} onProfile={teacher => { setSelectedTeacher(teacher); go('teacherProfile'); }} onTabChange={handleStudentTab} onSignOut={signOut}/>;
+    return <TeacherProfilePage user={currentUser} teacher={selectedTeacher} needs={learningNeeds} onBack={() => go('teachers')} onTabChange={handleStudentTab} onSignOut={signOut}/>;
   }
   return <Landing go={go} />;
 }
@@ -183,40 +214,5 @@ function Dashboard({ user, onSignOut, onFindTeacher, onOpenMatches, onOpenProfil
         <button className="journey-card" onClick={onOpenProfile}><span className="journey-step">PAGE 5</span><span className="journey-icon">◉</span><strong>Teacher profile & booking</strong><small>View match details and request a session.</small><span className="journey-arrow">↗</span></button>
       </div>
     </section>}
-  </main>;
-}
-
-function AdminDashboard({ user, onSignOut }) {
-  const [overview, setOverview] = useState(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetch(`${API_URL}/api/admin/overview`, { credentials: 'include' })
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || 'Could not load the admin overview.');
-        return data;
-      })
-      .then(data => { if (active) setOverview(data); })
-      .catch(reason => { if (active) setError(reason.message); });
-    return () => { active = false; };
-  }, []);
-
-  const metrics = overview ? [
-    ['All accounts', overview.totalUsers],
-    ['Students', overview.students],
-    ['Teachers', overview.teachers],
-    ['Admins', overview.admins],
-  ] : [];
-
-  return <main className="dashboard-page admin-dashboard">
-    <header className="dashboard-nav"><Brand/><div className="dashboard-account"><span className="dashboard-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header>
-    <section className="dashboard-welcome"><span className="eyebrow"><span className="eyebrow-dot"/> ADMIN WORKSPACE</span><h1>Platform <em>overview.</em></h1><p>Manage Meet My Teacher accounts and monitor your learning community.</p></section>
-    {error && <div className="admin-notice" role="alert">{error}</div>}
-    <section className="admin-metrics" aria-label="Platform account totals">
-      {metrics.length ? metrics.map(([label, value]) => <article className="dashboard-card admin-metric" key={label}><span className="dashboard-stat">{value}</span><h2>{label}</h2></article>) : !error && <p className="admin-loading">Loading account totals…</p>}
-    </section>
-    <section className="dashboard-card admin-account-card"><span className="dashboard-icon">⌘</span><div><h2>Administrator account</h2><p>Signed in as {user.email}. Admin data is protected by your server-side account role.</p></div></section>
   </main>;
 }

@@ -4,6 +4,34 @@ import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 
+router.get("/inbox", requireAuth, async (request, response) => {
+  if (request.user.role !== "teacher") {
+    return response.status(403).json({ message: "Only teacher accounts can view session requests." });
+  }
+  const requests = await SessionRequest.find({ $expr: { $eq: [{ $toLower: "$teacherName" }, request.user.name.trim().toLowerCase()] } })
+    .populate("student", "name")
+    .sort({ createdAt: -1 })
+    .lean();
+  return response.json({ requests });
+});
+
+router.patch("/:requestId", requireAuth, async (request, response) => {
+  if (request.user.role !== "teacher") {
+    return response.status(403).json({ message: "Only teacher accounts can update session requests." });
+  }
+  const { status } = request.body ?? {};
+  if (!["accepted", "declined"].includes(status)) {
+    return response.status(400).json({ message: "Choose whether to accept or decline the request." });
+  }
+  const updated = await SessionRequest.findOneAndUpdate(
+    { _id: request.params.requestId, $expr: { $eq: [{ $toLower: "$teacherName" }, request.user.name.trim().toLowerCase()] }, status: "pending" },
+    { status },
+    { returnDocument: "after", runValidators: true },
+  );
+  if (!updated) return response.status(404).json({ message: "This pending request could not be found." });
+  return response.json({ request: { id: updated.id, status: updated.status } });
+});
+
 router.post("/", requireAuth, async (request, response) => {
   if (request.user.role !== "student") {
     return response.status(403).json({ message: "Only student accounts can request a session." });

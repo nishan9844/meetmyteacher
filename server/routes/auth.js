@@ -77,6 +77,9 @@ router.post("/signin", requireDatabase, async (request, response) => {
     if (!validPassword) {
       return response.status(401).json({ message: "Email or password is incorrect." });
     }
+    if (user.status === "deactivated") {
+      return response.status(403).json({ message: "This account has been deactivated. Contact platform support." });
+    }
     if (adminPortal === true && user.role !== "admin") {
       return response.status(403).json({ message: "This account does not have administrator access." });
     }

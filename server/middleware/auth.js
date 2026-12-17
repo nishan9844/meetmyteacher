@@ -18,6 +18,9 @@ export async function requireAuth(request, response, next) {
 
   const user = await User.findById(payload.sub);
   if (!user) return response.status(401).json({ message: "Please sign in to continue." });
+  if (user.status === "deactivated") {
+    return response.status(403).json({ message: "This account has been deactivated." });
+  }
   request.user = user;
   return next();
 }

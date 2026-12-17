@@ -1,86 +1,1168 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const teachers = [
-  { id: 'prakash-thapa', name: 'Prakash Thapa', initials: 'PT', subject: 'Mathematics', detail: 'Grade 9 to 12 · 6 years experience', topics: ['Trigonometry', 'Algebra', 'Coordinate geometry'], rate: 700, rating: '4.9', score: 98, availability: 'Mon, Wed · 4–7 PM', mode: 'Online' },
-  { id: 'sita-rai', name: 'Sita Rai', initials: 'SR', subject: 'Mathematics', detail: 'Grade 8 to 12 · 4 years experience', topics: ['Trigonometry', 'Algebra', 'Statistics'], rate: 850, rating: '4.8', score: 95, availability: 'Tue, Thu · 5–8 PM', mode: 'Online' },
-  { id: 'anita-gurung', name: 'Anita Gurung', initials: 'AG', subject: 'Mathematics', detail: 'Grade 9 to 10 · 5 years experience', topics: ['Trigonometry', 'Geometry', 'Arithmetic'], rate: 600, rating: '4.9', score: 84, availability: 'Wed, Fri · 3–6 PM', mode: 'Physical' },
-  { id: 'rohan-karki', name: 'Rohan Karki', initials: 'RK', subject: 'Mathematics · Physics', detail: 'Grade 9 to 12 · 3 years experience', topics: ['Trigonometry', 'Algebra', 'Physics'], rate: 550, rating: '4.7', score: 81, availability: 'Sat, Sun · 10 AM–1 PM', mode: 'Online' },
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const TIME_OPTIONS = [
+  { value: '08:00', label: '8:00 AM', short: '8 AM' },
+  { value: '09:00', label: '9:00 AM', short: '9 AM' },
+  { value: '10:00', label: '10:00 AM', short: '10 AM' },
+  { value: '12:00', label: '12:00 PM', short: '12 PM' },
+  { value: '15:00', label: '3:00 PM', short: '3 PM' },
+  { value: '16:00', label: '4:00 PM', short: '4' },
+  { value: '17:00', label: '5:00 PM', short: '5 PM' },
+  { value: '18:00', label: '6:00 PM', short: '6 PM' },
+  { value: '19:00', label: '7:00 PM', short: '7 PM' },
+  { value: '20:00', label: '8:00 PM', short: '8 PM' },
 ];
 
-function AppBrand() {
-  return <a className="brand" href="/" onClick={event => { event.preventDefault(); window.location.assign('/'); }}><span className="brand-mark">m</span><span>Meet My Teacher<span className="brand-dot">.</span></span></a>;
+const SUBJECT_TOPICS = {
+  Mathematics: ['Trigonometry', 'Algebra', 'Coordinate geometry', 'Mensuration', 'Sets and functions', 'Calculus', 'Statistics'],
+  Science: ['Optics', 'Mechanics', 'Chemical equations', 'Electricity', 'Human biology'],
+  Physics: ['Optics', 'Mechanics', 'Waves', 'Thermodynamics'],
+  Chemistry: ['Chemical equations', 'Acids and bases', 'Organic chemistry'],
+  'Computer Science': ['C Programming', 'DBMS', 'Data structures', 'Web basics'],
+  English: ['Essay writing', 'Grammar', 'Reading comprehension'],
+};
+
+const teachers = [
+  {
+    id: 'prakash-thapa',
+    name: 'Prakash Thapa',
+    firstName: 'Prakash',
+    initials: 'PT',
+    avatarTone: 'peach',
+    subject: 'Mathematics',
+    detail: 'Grade 9 to 12 · 6 years experience',
+    profileMeta: 'Mathematics teacher · 6 years · Grade 9 to 12',
+    topics: ['Trigonometry', 'Algebra', 'Coordinate geometry'],
+    allTopics: ['Trigonometry', 'Algebra', 'Coordinate geometry', 'Sets and functions'],
+    levels: ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'],
+    rate: 700,
+    rating: '4.0',
+    reviews: 11,
+    score: 98,
+    availability: 'Mon, Wed · 4–7 PM',
+    modes: ['Online'],
+    hasFreeSlot: true,
+    whyMatch: 'Teaches Grade 10 Trigonometry and has open online slots on Mon and Wed between 4:00 PM and 7:00 PM.',
+    breakdown: {
+      subject: 30,
+      topic: 30,
+      level: 20,
+      availability: 10,
+      rating: 8,
+      ratingLabel: 'Rating 8/10',
+    },
+    about: 'I hold a B.Sc. in Mathematics from Tribhuvan University and have taught SEE and +2 students in Kathmandu and online for six years. My sessions focus on breaking down word problems with clear diagrams before moving to timed practice questions.',
+    slots: [
+      'Mon 7 Dec · 4:00 to 5:00 PM',
+      'Mon 7 Dec · 5:00 to 6:00 PM',
+      'Wed 9 Dec · 4:00 to 5:00 PM',
+      'Wed 9 Dec · 5:00 to 6:00 PM',
+    ],
+    resources: [
+      { title: 'Trigonometric Ratios Formula Sheet (PDF)', kind: 'doc' },
+      { title: 'Height and Distance Practice Quiz (10 questions)', kind: 'quiz' },
+      { title: 'SEE Past Paper Trigonometry Set (PDF)', kind: 'doc' },
+    ],
+  },
+  {
+    id: 'sita-rai',
+    name: 'Sita Rai',
+    firstName: 'Sita',
+    initials: 'SR',
+    avatarTone: 'sky',
+    subject: 'Mathematics',
+    detail: 'Grade 9 to 12 · 8 years experience',
+    profileMeta: 'Mathematics teacher · 8 years · Grade 9 to 12',
+    topics: ['Trigonometry', 'Mensuration', 'Sets and functions'],
+    allTopics: ['Trigonometry', 'Mensuration', 'Sets and functions', 'Algebra'],
+    levels: ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'],
+    rate: 900,
+    rating: '4.8',
+    reviews: 24,
+    score: 95,
+    availability: 'Wed · 5–8 PM',
+    modes: ['Online'],
+    hasFreeSlot: true,
+    whyMatch: 'Highest-rated Trigonometry specialist for Grade 10; available on Wed evenings.',
+    breakdown: {
+      subject: 30,
+      topic: 30,
+      level: 20,
+      availability: 6,
+      rating: 9,
+      ratingLabel: 'Rating 9/10',
+    },
+    about: 'With eight years of classroom and 1-on-1 coaching experience, I help Grade 9–12 learners master Trigonometry, Mensuration, and proof techniques through structured visual breakdowns.',
+    slots: [
+      'Wed 9 Dec · 5:00 to 6:00 PM',
+      'Wed 9 Dec · 6:00 to 7:00 PM',
+      'Wed 9 Dec · 7:00 to 8:00 PM',
+    ],
+    resources: [
+      { title: 'Grade 10 Trigonometry Identities Pack (PDF)', kind: 'doc' },
+      { title: 'Mensuration & Heights Quiz (12 questions)', kind: 'quiz' },
+    ],
+  },
+  {
+    id: 'anita-gurung',
+    name: 'Anita Gurung',
+    firstName: 'Anita',
+    initials: 'AG',
+    avatarTone: 'mint',
+    subject: 'Mathematics',
+    detail: 'Grade 8 to 10 · 4 years experience',
+    profileMeta: 'Mathematics teacher · 4 years · Grade 8 to 10',
+    topics: ['Trigonometry (ratios only)', 'Algebra', 'Statistics'],
+    allTopics: ['Trigonometry (ratios only)', 'Algebra', 'Statistics'],
+    partialTopic: 'Trigonometry (ratios only)',
+    levels: ['Grade 8', 'Grade 9', 'Grade 10'],
+    rate: 600,
+    rating: '4.5',
+    reviews: 9,
+    score: 84,
+    availability: 'Mon, Wed · 4–7 PM',
+    modes: ['Online', 'Physical'],
+    hasFreeSlot: true,
+    whyMatch: 'Matches Grade 10 Mathematics and your Mon/Wed schedule, though Trigonometry is only partly matched.',
+    breakdown: {
+      subject: 30,
+      topic: 18,
+      level: 20,
+      availability: 10,
+      rating: 8,
+      ratingLabel: 'Rating 8/10',
+      partialTopic: true,
+    },
+    about: 'I work with middle and secondary students to strengthen core algebra, trigonometric ratios, and statistics fundamentals at a calm, steady pace.',
+    slots: [
+      'Mon 7 Dec · 4:00 to 5:00 PM',
+      'Wed 9 Dec · 4:00 to 5:00 PM',
+      'Wed 9 Dec · 6:00 to 7:00 PM',
+    ],
+    resources: [
+      { title: 'Trigonometric Ratios Quick Guide (PDF)', kind: 'doc' },
+      { title: 'Algebra & Ratios Practice Check (8 questions)', kind: 'quiz' },
+    ],
+  },
+  {
+    id: 'rohan-karki',
+    name: 'Rohan Karki',
+    firstName: 'Rohan',
+    initials: 'RK',
+    avatarTone: 'lavender',
+    subject: 'Mathematics',
+    detail: 'Grade 8 to 10 · 1 year experience',
+    profileMeta: 'Mathematics teacher · 1 year · Grade 8 to 10',
+    topics: ['Trigonometry', 'Coordinate geometry'],
+    allTopics: ['Trigonometry', 'Coordinate geometry', 'Algebra'],
+    levels: ['Grade 8', 'Grade 9', 'Grade 10'],
+    rate: 500,
+    rating: null,
+    reviews: 0,
+    isNewTeacher: true,
+    score: 81,
+    availability: 'Mon · 5–7 PM',
+    modes: ['Online', 'Physical'],
+    hasFreeSlot: true,
+    whyMatch: 'Covers Grade 10 Trigonometry at an affordable fee. As a new teacher, his rating criterion is scored neutral.',
+    breakdown: {
+      subject: 30,
+      topic: 30,
+      level: 12,
+      availability: 4,
+      rating: 5,
+      ratingLabel: 'Rating 5/10 (neutral)',
+      neutralRating: true,
+    },
+    about: 'Engineering graduate passionate about helping Grade 8–10 students build confidence in Trigonometry and Coordinate geometry with clear step-by-step examples.',
+    slots: [
+      'Mon 7 Dec · 5:00 to 6:00 PM',
+      'Mon 7 Dec · 6:00 to 7:00 PM',
+    ],
+    resources: [
+      { title: 'Coordinate Geometry Formula Sheet (PDF)', kind: 'doc' },
+      { title: 'Trigonometry Basics Quiz (10 questions)', kind: 'quiz' },
+    ],
+  },
+];
+
+function getInitials(name = 'Aarav Sharma') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  if (parts.length === 1 && parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase();
+  return 'ST';
 }
 
-function AppHeader({ user, active, onSignOut }) {
-  return <header className="product-nav"><AppBrand/><nav aria-label="Main navigation">
-    <a className={active === 'find' ? 'active' : ''} href="/requirements">Find a teacher</a><a href="/dashboard#sessions">My sessions</a><a href="/dashboard#quizzes">Quizzes</a><a href="/dashboard#progress">Progress</a>
-  </nav><div className="product-user"><span className="product-avatar">{user?.name?.slice(0, 1).toUpperCase() || 'A'}</span><span>{user?.name || 'Aarav Sharma'}</span><button onClick={onSignOut}>Sign out</button></div></header>;
+function formatTimeRange(startTime, endTime) {
+  const start = TIME_OPTIONS.find(t => t.value === startTime);
+  const end = TIME_OPTIONS.find(t => t.value === endTime);
+  if (start && end) {
+    if (start.short === '4' && end.short === '7 PM') return '4–7 PM';
+    return `${start.label} – ${end.label}`;
+  }
+  return `${startTime} – ${endTime}`;
 }
 
-function StepHeader({ step, title, description }) {
-  return <div className="flow-heading"><span className="flow-kicker">STEP {step} OF 2 · YOUR REQUIREMENT</span><h1>{title}</h1>{description && <p>{description}</p>}</div>;
+function formatSummarySlots(needs) {
+  const dayText = needs.days?.length ? needs.days.join(', ') : 'Flexible days';
+  return `${dayText} · ${formatTimeRange(needs.startTime, needs.endTime)}`;
 }
 
-function RequirementAside({ needs }) {
-  return <aside className="requirement-aside"><section className="flow-card requirement-summary"><span className="aside-kicker">YOUR REQUIREMENT</span><h2>{needs.level || 'Choose a level'}</h2><dl><div><dt>Subject</dt><dd>{needs.subject || 'Not selected'}</dd></div><div><dt>Specific topic</dt><dd>{needs.topic || 'Not selected'}</dd></div><div><dt>Mode</dt><dd>{needs.mode}</dd></div><div><dt>Free slots</dt><dd>{needs.days?.length ? `${needs.days.join(', ')} · ${needs.startTime || 'Choose a time'}` : 'Choose your availability'}</dd></div></dl></section><section className="flow-card how-match"><h2>✳ &nbsp;How we match you</h2><p>Every teacher is ranked for your needs, not just their subject.</p><div><span>Subject match</span><b>30 pts</b></div><div><span>Topic expertise</span><b>30 pts</b></div><div><span>Education level</span><b>20 pts</b></div><div><span>Availability overlap</span><b>10 pts</b></div><div><span>Student ratings</span><b>10 pts</b></div></section></aside>;
+function formatChipSlots(needs) {
+  const dayText = needs.days?.length ? needs.days.join(' ') : 'Flexible';
+  const start = TIME_OPTIONS.find(t => t.value === needs.startTime)?.label.replace(':00 ', ' ') || needs.startTime;
+  const end = TIME_OPTIONS.find(t => t.value === needs.endTime)?.label.replace(':00 ', ' ') || needs.endTime;
+  const compactStart = start.replace(' PM', '').replace(' AM', '');
+  return `${dayText} ${compactStart} to ${end}`;
 }
 
-export function LearningRequirementPage({ user, needs, setNeeds, onContinue, onCancel, onSignOut }) {
+function StudentHeader({ user, activeTab = 'find', onTabChange, onSignOut }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOutside = event => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false);
+    };
+    const closeEsc = event => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeOutside);
+    document.addEventListener('keydown', closeEsc);
+    return () => {
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('keydown', closeEsc);
+    };
+  }, [menuOpen]);
+
+  const navItems = [
+    { id: 'find', label: 'Find a teacher' },
+    { id: 'sessions', label: 'My sessions' },
+    { id: 'quizzes', label: 'Quizzes' },
+    { id: 'progress', label: 'Progress' },
+  ];
+
+  const initials = getInitials(user?.name || 'Student');
+
+  return (
+    <header className="st-topbar">
+      <div className="st-topbar-inner">
+        <a
+          className="st-brand"
+          href="/dashboard"
+          onClick={event => {
+            event.preventDefault();
+            onTabChange?.('find');
+          }}
+        >
+          <span className="st-brand-badge">M</span>
+          <span>Meet My Teacher</span>
+        </a>
+
+        <nav className="st-nav" aria-label="Student navigation">
+          {navItems.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              className={activeTab === item.id ? 'active' : ''}
+              onClick={() => onTabChange?.(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="st-account-wrap" ref={menuRef}>
+          <button
+            type="button"
+            className="st-account-trigger"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(open => !open)}
+          >
+            <span className="st-account-avatar">{initials}</span>
+            <span className="st-account-name">{user?.name || 'Student'}</span>
+          </button>
+          {menuOpen && (
+            <div className="st-account-menu" role="menu">
+              <div className="st-account-info">
+                <strong>{user?.name}</strong>
+                <span>{user?.email}</span>
+              </div>
+              <button type="button" role="menuitem" onClick={onSignOut}>
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function LearningRequirementPage({
+  user,
+  needs,
+  setNeeds,
+  onContinue,
+  onCancel,
+  onSignOut,
+  onTabChange,
+}) {
   const update = (key, value) => setNeeds(previous => ({ ...previous, [key]: value }));
-  const toggleDay = day => update('days', needs.days.includes(day) ? needs.days.filter(item => item !== day) : [...needs.days, day]);
-  const submit = event => { event.preventDefault(); onContinue(); };
-  return <main className="product-page"><AppHeader user={user} active="find" onSignOut={onSignOut}/><div className="flow-shell"><StepHeader step="1" title="What do you need help with?" description="A few details help us find the teacher who fits your learning goals."/><div className="flow-columns"><form className="flow-card requirement-form" onSubmit={submit}>
-      <label className="flow-field"><span>Education level</span><div className="choice-row levels">{['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12', 'Bachelor'].map(level => <button type="button" className={needs.level === level ? 'selected' : ''} key={level} onClick={() => update('level', level)}>{level}</button>)}</div></label>
-      <div className="flow-field-pair"><label className="flow-field"><span>Subject</span><select value={needs.subject} onChange={event => update('subject', event.target.value)}><option>Mathematics</option><option>Science</option><option>Physics</option><option>Chemistry</option><option>English</option><option>Computer science</option></select></label><label className="flow-field"><span>Specific topic</span><select value={needs.topic} onChange={event => update('topic', event.target.value)}><option>Trigonometry</option><option>Algebra</option><option>Geometry</option><option>Statistics</option><option>Calculus</option><option>Mechanics</option></select></label></div>
-      <label className="flow-field"><span>What is the difficulty or your learning goal?</span><textarea value={needs.goal} onChange={event => update('goal', event.target.value)} placeholder="Tell us what feels tricky and what you want to understand better." rows="3"/></label>
-      <fieldset className="flow-field"><legend>Preferred mode</legend><div className="mode-options"><button type="button" className={needs.mode === 'Online' ? 'selected' : ''} onClick={() => update('mode', 'Online')}><span>▣</span><span><b>Online</b><small>Live 1:1 video sessions with a teacher</small></span></button><button type="button" className={needs.mode === 'Physical' ? 'selected' : ''} onClick={() => update('mode', 'Physical')}><span>⌖</span><span><b>Physical</b><small>Meet in person at an agreed location</small></span></button></div></fieldset>
-      <fieldset className="flow-field"><legend>When are you free?</legend><div className="choice-row days">{days.map(day => <button type="button" className={needs.days.includes(day) ? 'selected' : ''} key={day} onClick={() => toggleDay(day)}>{day}</button>)}</div><div className="flow-field-pair"><label className="flow-field"><span>From</span><input type="time" value={needs.startTime} onChange={event => update('startTime', event.target.value)}/></label><label className="flow-field"><span>Until</span><input type="time" value={needs.endTime} onChange={event => update('endTime', event.target.value)}/></label></div></fieldset>
-      <div className="flow-actions"><button className="flow-primary" type="submit">Find matching teachers <span>↗</span></button><button className="flow-secondary" type="button" onClick={onCancel}>Cancel</button></div>
-    </form><RequirementAside needs={needs}/></div></div></main>;
+
+  const handleSubjectChange = value => {
+    const nextTopics = SUBJECT_TOPICS[value] || ['General'];
+    setNeeds(previous => ({
+      ...previous,
+      subject: value,
+      topic: nextTopics.includes(previous.topic) ? previous.topic : nextTopics[0],
+    }));
+  };
+
+  const toggleDay = day => {
+    update(
+      'days',
+      needs.days.includes(day)
+        ? needs.days.filter(item => item !== day)
+        : [...needs.days, day],
+    );
+  };
+
+  const topicChoices = SUBJECT_TOPICS[needs.subject] || SUBJECT_TOPICS.Mathematics;
+
+  const submit = event => {
+    event.preventDefault();
+    onContinue();
+  };
+
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="find" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell st-req-shell">
+        <div className="st-step-heading">
+          <span className="st-step-kicker">Step 1 of 2 · Your requirement</span>
+          <h1>What do you need help with?</h1>
+        </div>
+
+        <div className="st-req-grid">
+          <form className="st-card st-req-form" onSubmit={submit}>
+            <div className="st-field">
+              <span className="st-label">Education level</span>
+              <div className="st-pill-row">
+                {['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12', 'Bachelor'].map(level => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={`st-choice-pill ${needs.level === level ? 'selected' : ''}`}
+                    onClick={() => update('level', level)}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="st-field-pair">
+              <label className="st-field">
+                <span className="st-label">Subject</span>
+                <select value={needs.subject} onChange={event => handleSubjectChange(event.target.value)}>
+                  {Object.keys(SUBJECT_TOPICS).map(subject => (
+                    <option key={subject} value={subject}>{subject}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="st-field">
+                <span className="st-label">Specific topic</span>
+                <select value={needs.topic} onChange={event => update('topic', event.target.value)}>
+                  {topicChoices.map(topic => (
+                    <option key={topic} value={topic}>{topic}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="st-field">
+              <span className="st-label">What is the difficulty or your learning goal?</span>
+              <textarea
+                rows="3"
+                value={needs.goal}
+                onChange={event => update('goal', event.target.value)}
+                placeholder="I understand basic sine and cosine ratios, but I struggle with height and distance word problems and angle of depression diagrams for SEE preparation."
+              />
+            </label>
+
+            <fieldset className="st-field st-fieldset">
+              <legend className="st-label">Preferred mode</legend>
+              <div className="st-mode-grid">
+                <button
+                  type="button"
+                  className={`st-mode-card ${needs.mode === 'Online' ? 'selected' : ''}`}
+                  onClick={() => update('mode', 'Online')}
+                >
+                  <span className="st-mode-title">
+                    <span className="st-mode-icon" aria-hidden="true">▣</span>
+                    <strong>Online</strong>
+                  </span>
+                  <small>Live 1-on-1 video session with shared notes and quizzes.</small>
+                </button>
+
+                <button
+                  type="button"
+                  className={`st-mode-card ${needs.mode === 'Physical' ? 'selected' : ''}`}
+                  onClick={() => update('mode', 'Physical')}
+                >
+                  <span className="st-mode-title">
+                    <span className="st-mode-icon" aria-hidden="true">⌖</span>
+                    <strong>Physical</strong>
+                  </span>
+                  <small>In-person tuition at an agreed location.</small>
+                </button>
+              </div>
+            </fieldset>
+
+            <fieldset className="st-field st-fieldset">
+              <legend className="st-label">When are you free?</legend>
+              <div className="st-pill-row st-days-row">
+                {DAYS.map(day => (
+                  <button
+                    key={day}
+                    type="button"
+                    className={`st-choice-pill st-day-pill ${needs.days.includes(day) ? 'selected' : ''}`}
+                    onClick={() => toggleDay(day)}
+                  >
+                    {day}
+                  </button>
+                ))}
+              </div>
+              <div className="st-field-pair st-time-pair">
+                <label className="st-field">
+                  <span className="st-sublabel">From</span>
+                  <select value={needs.startTime} onChange={event => update('startTime', event.target.value)}>
+                    {TIME_OPTIONS.map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="st-field">
+                  <span className="st-sublabel">Until</span>
+                  <select value={needs.endTime} onChange={event => update('endTime', event.target.value)}>
+                    {TIME_OPTIONS.map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+
+            <div className="st-req-actions">
+              <button type="submit" className="st-btn-primary">Find matching teachers</button>
+              <button type="button" className="st-btn-secondary" onClick={onCancel}>Cancel</button>
+            </div>
+          </form>
+
+          <aside className="st-req-aside">
+            <section className="st-card st-summary-card">
+              <h2>Your requirement</h2>
+              <dl className="st-summary-list">
+                <div>
+                  <dt>Education level</dt>
+                  <dd>{needs.level}</dd>
+                </div>
+                <div>
+                  <dt>Subject</dt>
+                  <dd>{needs.subject}</dd>
+                </div>
+                <div>
+                  <dt>Specific topic</dt>
+                  <dd className="teal">{needs.topic}</dd>
+                </div>
+                <div>
+                  <dt>Mode</dt>
+                  <dd>{needs.mode}</dd>
+                </div>
+                <div>
+                  <dt>Free slots</dt>
+                  <dd>{formatSummarySlots(needs)}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="st-match-info-card">
+              <h2><span aria-hidden="true">⊞</span> How we match you</h2>
+              <p>Every teacher is scored out of 100 across five transparent criteria:</p>
+              <div className="st-criteria-list">
+                <div><span>Subject match</span><b>30 pts</b></div>
+                <div><span>Topic expertise</span><b>30 pts</b></div>
+                <div><span>Education level</span><b>20 pts</b></div>
+                <div><span>Availability overlap</span><b>10 pts</b></div>
+                <div><span>Student rating</span><b>10 pts</b></div>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function TeacherAvatar({ teacher, large = false }) {
-  return <span className={`teacher-photo ${large ? 'large' : ''} avatar-${teacher.initials.toLowerCase()}`}>{teacher.initials}</span>;
+  return (
+    <span className={`st-teacher-avatar tone-${teacher.avatarTone} ${large ? 'large' : ''}`}>
+      {teacher.initials}
+    </span>
+  );
 }
 
 function TeacherCard({ teacher, onProfile }) {
-  return <article className="teacher-result-card"><TeacherAvatar teacher={teacher}/><div className="teacher-summary"><div className="teacher-name-line"><h2>{teacher.name}</h2><span className="verified">✓ Verified</span></div><p>{teacher.subject} · {teacher.detail}</p><div className="topic-tags">{teacher.topics.map(topic => <span key={topic}>{topic}</span>)}</div><p className="teacher-reason"><b>Why this match:</b> {teacher.topics[0]} expertise · Grade 10 experience</p><div className="teacher-meta"><span>◷ {teacher.availability}</span><span>◉ {teacher.mode}</span><span>★ {teacher.rating} rating</span></div></div><div className="teacher-actions"><div className="match-badge"><b>{teacher.score}</b><span>/100</span></div><strong className="teacher-rate">NPR {teacher.rate}<small> / session</small></strong><button className="flow-primary small" onClick={() => onProfile(teacher)}>Request session</button><button className="flow-secondary small" onClick={() => onProfile(teacher)}>View profile</button></div></article>;
+  return (
+    <article className="st-teacher-card">
+      <div className="st-teacher-card-main">
+        <TeacherAvatar teacher={teacher} />
+        <div className="st-teacher-info">
+          <div className="st-teacher-name-row">
+            <h2>{teacher.name}</h2>
+            <span className="st-verified-pill">✓ Verified</span>
+            {teacher.isNewTeacher ? (
+              <span className="st-new-teacher-pill">New teacher · No rating yet</span>
+            ) : (
+              <span className="st-rating-inline">
+                <span className="st-star">★</span> <strong>{teacher.rating}</strong> ({teacher.reviews})
+              </span>
+            )}
+          </div>
+
+          <p className="st-teacher-subline">{teacher.subject} · {teacher.detail}</p>
+
+          <div className="st-topic-tags">
+            {teacher.topics.map((topic, index) => {
+              const isPartial = teacher.partialTopic === topic;
+              const isPrimary = index === 0 && !isPartial;
+              return (
+                <span
+                  key={topic}
+                  className={isPartial ? 'amber' : isPrimary ? 'teal' : ''}
+                >
+                  {topic}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="st-why-box">
+            <strong>Why this match:</strong> {teacher.whyMatch}
+          </div>
+
+          <div className="st-score-chips">
+            <span>Subject {teacher.breakdown.subject}/30</span>
+            <span className={teacher.breakdown.partialTopic ? 'amber' : ''}>
+              Topic {teacher.breakdown.topic}/30
+            </span>
+            <span>Level {teacher.breakdown.level}/20</span>
+            <span>Availability {teacher.breakdown.availability}/10</span>
+            <span className={teacher.breakdown.neutralRating ? 'blue' : ''}>
+              {teacher.breakdown.ratingLabel}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="st-teacher-card-aside">
+        <div className="st-score-badge">
+          <b>{teacher.score}</b>
+          <span>/100</span>
+        </div>
+        <div className="st-teacher-price">
+          <strong>NPR {teacher.rate}</strong>
+          <span>/ session</span>
+        </div>
+        <div className="st-teacher-btns">
+          <button type="button" className="st-btn-primary small" onClick={() => onProfile(teacher)}>
+            Request session
+          </button>
+          <button type="button" className="st-btn-secondary small" onClick={() => onProfile(teacher)}>
+            View profile
+          </button>
+        </div>
+      </div>
+    </article>
+  );
 }
 
-export function RecommendedTeachersPage({ user, needs, onProfile, onBack, onSignOut }) {
-  const [mode, setMode] = useState('Any mode');
-  const [maxPrice, setMaxPrice] = useState(1500);
+export function RecommendedTeachersPage({
+  user,
+  needs,
+  onProfile,
+  onBack,
+  onSignOut,
+  onTabChange,
+}) {
+  const [filterOnline, setFilterOnline] = useState(needs.mode !== 'Physical');
+  const [filterPhysical, setFilterPhysical] = useState(needs.mode === 'Physical');
+  const [maxPrice, setMaxPrice] = useState(1200);
   const [minRating, setMinRating] = useState('Any rating');
-  const [nextWeek, setNextWeek] = useState(true);
+  const [hasFreeSlot, setHasFreeSlot] = useState(true);
   const [sortBy, setSortBy] = useState('Best match');
-  const filtered = teachers.filter(teacher => teacher.rate <= Number(maxPrice) && (mode === 'Any mode' || teacher.mode === mode) && (minRating === 'Any rating' || Number(teacher.rating) >= Number(minRating)) && (!nextWeek || teacher.availability));
-  const ordered = [...filtered].sort((a, b) => sortBy === 'Price: low to high' ? a.rate - b.rate : sortBy === 'Highest rated' ? Number(b.rating) - Number(a.rating) : b.score - a.score);
-  return <main className="product-page"><AppHeader user={user} active="find" onSignOut={onSignOut}/><div className="results-shell"><div className="results-topline"><button className="back-link" onClick={onBack}>← Edit requirement</button><label>Sort by <select value={sortBy} onChange={event => setSortBy(event.target.value)}><option>Best match</option><option>Price: low to high</option><option>Highest rated</option></select></label></div><StepHeader step="2" title={`${filtered.length} teachers match your requirement`} description={`${needs.level} · ${needs.subject} · ${needs.topic} · ${needs.mode}`}/><div className="results-layout"><aside className="flow-card filter-panel"><h2>Filters</h2><div className="filter-group"><b>Mode</b><label><input type="radio" name="mode" checked={mode === 'Any mode'} onChange={() => setMode('Any mode')}/> Any mode</label><label><input type="radio" name="mode" checked={mode === 'Online'} onChange={() => setMode('Online')}/> Online</label><label><input type="radio" name="mode" checked={mode === 'Physical'} onChange={() => setMode('Physical')}/> Physical</label></div><div className="filter-group"><label htmlFor="max-price"><b>Max price</b><span>NPR {maxPrice}</span></label><input id="max-price" type="range" min="300" max="1500" step="50" value={maxPrice} onChange={event => setMaxPrice(event.target.value)}/><div className="range-caption"><span>NPR 300</span><span>NPR 1,500</span></div></div><div className="filter-group"><b>Rating</b>{['Any rating', '4.5+', '4.0+'].map(value => <label key={value}><input type="radio" name="rating" checked={minRating === value} onChange={() => setMinRating(value)}/>{value === 'Any rating' ? value : `★ ${value}`}</label>)}</div><div className="filter-group"><label className="check-filter"><input type="checkbox" checked={nextWeek} onChange={event => setNextWeek(event.target.checked)}/> Has a slot in the next 7 days</label></div><button className="clear-filter" onClick={() => { setMode('Any mode'); setMaxPrice(1500); setMinRating('Any rating'); setNextWeek(false); }}>Clear filters</button></aside><section className="teacher-list" aria-label="Recommended teachers">{ordered.map(teacher => <TeacherCard key={teacher.id} teacher={teacher} onProfile={onProfile}/>)}{!filtered.length && <div className="flow-card empty-results"><h2>No teachers match these filters</h2><p>Try a higher price range or a different mode.</p></div>}</section></div></div></main>;
+
+  const filtered = useMemo(() => teachers.filter(teacher => {
+    if (teacher.rate > Number(maxPrice)) return false;
+    if (filterOnline || filterPhysical) {
+      const matchesMode =
+        (filterOnline && teacher.modes.includes('Online')) ||
+        (filterPhysical && teacher.modes.includes('Physical'));
+      if (!matchesMode) return false;
+    }
+    if (minRating === '4.0+' && (!teacher.rating || Number(teacher.rating) < 4.0)) return false;
+    if (minRating === '4.5+' && (!teacher.rating || Number(teacher.rating) < 4.5)) return false;
+    if (hasFreeSlot && !teacher.hasFreeSlot) return false;
+    return true;
+  }), [maxPrice, filterOnline, filterPhysical, minRating, hasFreeSlot]);
+
+  const ordered = useMemo(() => [...filtered].sort((a, b) => {
+    if (sortBy === 'Price: low to high') return a.rate - b.rate;
+    if (sortBy === 'Highest rated') return Number(b.rating || 0) - Number(a.rating || 0);
+    return b.score - a.score;
+  }), [filtered, sortBy]);
+
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="find" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell">
+        <div className="st-results-header">
+          <h1>{ordered.length} {ordered.length === 1 ? 'teacher matches' : 'teachers match'} your requirement</h1>
+          <label className="st-sort-control">
+            <span>Sort by</span>
+            <select value={sortBy} onChange={event => setSortBy(event.target.value)}>
+              <option>Best match</option>
+              <option>Price: low to high</option>
+              <option>Highest rated</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="st-req-strip">
+          <div className="st-req-chips">
+            <span className="highlight">{needs.level}</span>
+            <span>{needs.subject}</span>
+            <span>{needs.topic}</span>
+            <span>{needs.mode}</span>
+            <span>{formatChipSlots(needs)}</span>
+          </div>
+          <button type="button" className="st-edit-req-link" onClick={onBack}>
+            Edit requirement
+          </button>
+        </div>
+
+        <div className="st-results-layout">
+          <aside className="st-card st-filter-panel">
+            <h2>Filters</h2>
+
+            <div className="st-filter-group">
+              <span className="st-filter-title">Mode</span>
+              <label className="st-check-row">
+                <input
+                  type="checkbox"
+                  checked={filterOnline}
+                  onChange={event => setFilterOnline(event.target.checked)}
+                />
+                <span>Online</span>
+              </label>
+              <label className="st-check-row">
+                <input
+                  type="checkbox"
+                  checked={filterPhysical}
+                  onChange={event => setFilterPhysical(event.target.checked)}
+                />
+                <span>Physical</span>
+              </label>
+            </div>
+
+            <div className="st-filter-group">
+              <div className="st-price-head">
+                <span className="st-filter-title">Max price</span>
+                <span className="st-price-val">NPR {Number(maxPrice).toLocaleString()}</span>
+              </div>
+              <input
+                type="range"
+                min="400"
+                max="1500"
+                step="50"
+                value={maxPrice}
+                onChange={event => setMaxPrice(Number(event.target.value))}
+                aria-label="Maximum price per session"
+              />
+              <div className="st-range-labels">
+                <span>NPR 400</span>
+                <span>NPR 1,500</span>
+              </div>
+            </div>
+
+            <div className="st-filter-group">
+              <span className="st-filter-title">Rating</span>
+              {[
+                { value: 'Any rating', label: 'Any rating' },
+                { value: '4.0+', label: '4.0+ stars' },
+                { value: '4.5+', label: '4.5+ stars' },
+              ].map(option => (
+                <label className="st-check-row" key={option.value}>
+                  <input
+                    type="radio"
+                    name="rating"
+                    checked={minRating === option.value}
+                    onChange={() => setMinRating(option.value)}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="st-filter-group">
+              <label className="st-check-row align-top">
+                <input
+                  type="checkbox"
+                  checked={hasFreeSlot}
+                  onChange={event => setHasFreeSlot(event.target.checked)}
+                />
+                <span>Has a slot in my free times</span>
+              </label>
+            </div>
+          </aside>
+
+          <section className="st-teacher-list" aria-label="Recommended teachers">
+            {ordered.map(teacher => (
+              <TeacherCard key={teacher.id} teacher={teacher} onProfile={onProfile} />
+            ))}
+            {ordered.length === 0 && (
+              <div className="st-card st-empty-card">
+                <h2>No teachers match these filters</h2>
+                <p>Try increasing your max price or clearing one of the mode/rating filters.</p>
+                <button
+                  type="button"
+                  className="st-btn-secondary"
+                  onClick={() => {
+                    setFilterOnline(false);
+                    setFilterPhysical(false);
+                    setMaxPrice(1500);
+                    setMinRating('Any rating');
+                    setHasFreeSlot(false);
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
+            <p className="st-results-disclaimer">
+              The match score is a decision aid based on your requirement and teacher profile data, not a guarantee of teaching quality.
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
+  );
 }
 
-export function TeacherProfilePage({ user, teacher, needs, onBack, onSignOut }) {
-  const [slot, setSlot] = useState('Mon · 7 Dec · 5:00 PM');
-  const [mode, setMode] = useState(needs.mode === 'Physical' ? 'Physical' : 'Online');
-  const [note, setNote] = useState('');
+export function TeacherProfilePage({
+  user,
+  teacher,
+  needs,
+  onBack,
+  onSignOut,
+  onTabChange,
+}) {
+  const activeTeacher = teacher || teachers[0];
+  const slots = activeTeacher.slots || teachers[0].slots;
+  const [slot, setSlot] = useState(slots[0]);
+  const [mode, setMode] = useState(
+    activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0],
+  );
+  const [note, setNote] = useState(
+    needs.goal?.trim() || 'Focus on height and distance word problems and angle of depression.',
+  );
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
-  const activeTeacher = teacher || teachers[0];
+  const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    setSlot((activeTeacher.slots || teachers[0].slots)[0]);
+    setMode(activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0]);
+    setMessage('');
+    setSavedSuccess(false);
+  }, [activeTeacher, needs.mode]);
+
   async function sendRequest(event) {
-    event.preventDefault(); setMessage(''); setSubmitting(true);
+    event.preventDefault();
+    setMessage('');
+    setSavedSuccess(false);
+    setSubmitting(true);
     try {
-      const response = await fetch('/api/session-requests', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ teacherSlug: activeTeacher.id, teacherName: activeTeacher.name, subject: needs.subject, topic: needs.topic, level: needs.level, mode, slot, note }) });
+      const response = await fetch('/api/session-requests', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teacherSlug: activeTeacher.id,
+          teacherName: activeTeacher.name,
+          subject: needs.subject,
+          topic: needs.topic,
+          level: needs.level,
+          mode,
+          slot,
+          note,
+        }),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not send your session request.');
-      setMessage('Your session request was saved as pending.');
-    } catch (error) { setMessage(error instanceof TypeError ? 'Could not reach the server. Please try again.' : error.message); }
-    finally { setSubmitting(false); }
+      setSavedSuccess(true);
+      setMessage('Your session request was sent and saved as pending teacher reply.');
+    } catch (error) {
+      setSavedSuccess(false);
+      setMessage(error instanceof TypeError ? 'Could not reach the server. Please try again.' : error.message);
+    } finally {
+      setSubmitting(false);
+    }
   }
-  return <main className="product-page"><AppHeader user={user} active="find" onSignOut={onSignOut}/><div className="profile-shell"><button className="back-link" onClick={onBack}>← Back to matches</button><div className="profile-grid"><section className="profile-main"><article className="flow-card profile-intro"><TeacherAvatar teacher={activeTeacher} large/><div className="profile-title"><h1>{activeTeacher.name} <span className="verified">✓ Verified</span></h1><p>{activeTeacher.subject} teacher · {activeTeacher.detail}</p><div className="topic-tags">{activeTeacher.topics.map(topic => <span key={topic}>{topic}</span>)}</div></div><div className="match-badge big"><b>{activeTeacher.score}</b><span>/100</span></div></article><article className="flow-card profile-section"><h2>About</h2><p>I am a dedicated mathematics teacher with experience helping students build strong foundations and confidence. I tailor each lesson to the learner’s goals, explain difficult ideas in clear steps, and use practice problems to make progress visible.</p><p className="profile-caption">✓ Verified teacher · Profile and qualifications reviewed</p></article><article className="flow-card profile-section"><h2>Why this match suits you</h2><p>Recommended for {needs.level} {needs.subject} and your focus on {needs.topic}.</p><div className="match-reasons"><MatchReason label="Topic expertise" score="30/30" width="100%"/><MatchReason label="Education level" score="20/20" width="100%"/><MatchReason label="Availability overlap" score="10/10" width="100%"/><MatchReason label="Student ratings" score="10/10" width="94%"/></div></article><article className="flow-card profile-section"><h2>Teaching expertise</h2><div className="expertise-line"><b>Topics</b><span className="topic-tags">{activeTeacher.topics.map(topic => <em key={topic}>{topic}</em>)}</span></div><div className="expertise-line"><b>Education levels</b><span className="topic-tags"><em>Grade 9</em><em>Grade 10</em><em>Grade 11</em><em>Grade 12</em></span></div></article><article className="flow-card profile-section"><h2>Shared resources and quizzes</h2><ResourceRow title="Trigonometric Ratios Formula Sheet (PDF)"/><ResourceRow title="Height and Distance Practice Quiz (10 questions)"/><ResourceRow title="SEE Past Paper Trigonometry Set (PDF)"/></article></section><aside className="flow-card booking-panel"><div className="booking-price"><b>NPR {activeTeacher.rate}</b><span>per session</span></div><form onSubmit={sendRequest}><fieldset className="flow-field"><legend>Choose a time</legend>{['Mon · 7 Dec · 5:00 PM', 'Wed · 9 Dec · 6:00 PM', 'Wed · 9 Dec · 7:00 PM'].map(value => <label className="slot-option" key={value}><input type="radio" name="slot" checked={slot === value} onChange={() => setSlot(value)}/>{value}</label>)}</fieldset><label className="flow-field"><span>Note for the teacher</span><textarea value={note} onChange={event => setNote(event.target.value)} maxLength="500" placeholder="Tell them what you would like to work on." rows="3"/></label><fieldset className="flow-field"><legend>Mode</legend><div className="booking-modes"><label><input type="radio" name="bookingMode" checked={mode === 'Online'} onChange={() => setMode('Online')}/> Online</label><label><input type="radio" name="bookingMode" checked={mode === 'Physical'} onChange={() => setMode('Physical')}/> Physical</label></div></fieldset><button className="flow-primary booking-submit" type="submit" disabled={submitting}>{submitting ? 'Sending request…' : 'Send session request'} <span>↗</span></button><small className="booking-footnote">This is a request; the teacher will confirm the session.</small>{message && <div className={`booking-message ${message.startsWith('Your session') ? 'success' : ''}`} role="status">{message}</div>}</form></aside></div></div></main>;
+
+  const matchBars = [
+    { label: `Subject (${needs.subject})`, score: `${activeTeacher.breakdown.subject}/30`, pct: (activeTeacher.breakdown.subject / 30) * 100 },
+    { label: `Topic (${needs.topic})`, score: `${activeTeacher.breakdown.topic}/30`, pct: (activeTeacher.breakdown.topic / 30) * 100 },
+    { label: `Education level (${needs.level})`, score: `${activeTeacher.breakdown.level}/20`, pct: (activeTeacher.breakdown.level / 20) * 100 },
+    { label: `Availability overlap (${formatSummarySlots(needs)})`, score: `${activeTeacher.breakdown.availability}/10`, pct: (activeTeacher.breakdown.availability / 10) * 100 },
+    {
+      label: activeTeacher.rating ? `Student rating (${activeTeacher.rating} average)` : 'Student rating (new teacher neutral)',
+      score: `${activeTeacher.breakdown.rating}/10`,
+      pct: (activeTeacher.breakdown.rating / 10) * 100,
+    },
+  ];
+
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="find" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell st-profile-shell">
+        <button type="button" className="st-back-link" onClick={onBack}>
+          ← Back to matches
+        </button>
+
+        <div className="st-profile-grid">
+          <section className="st-profile-main">
+            <article className="st-card st-profile-hero">
+              <TeacherAvatar teacher={activeTeacher} large />
+              <div className="st-profile-identity">
+                <div className="st-teacher-name-row">
+                  <h1>{activeTeacher.name}</h1>
+                  <span className="st-verified-pill">✓ Verified by admin</span>
+                </div>
+                <p className="st-profile-sub">{activeTeacher.profileMeta || activeTeacher.detail}</p>
+                <div className="st-profile-rating">
+                  {activeTeacher.rating ? (
+                    <>
+                      <span className="st-star">★</span> <strong>{activeTeacher.rating}</strong> from {activeTeacher.reviews} reviews
+                    </>
+                  ) : (
+                    <span>New teacher · No reviews yet</span>
+                  )}
+                </div>
+              </div>
+              <div className="st-score-badge big">
+                <b>{activeTeacher.score}</b>
+                <span>/100</span>
+              </div>
+            </article>
+
+            <article className="st-card st-profile-card">
+              <h2>About</h2>
+              <p className="st-about-copy">{activeTeacher.about}</p>
+            </article>
+
+            <article className="st-card st-profile-card">
+              <h2>Why {activeTeacher.firstName === 'Anita' || activeTeacher.firstName === 'Sita' ? 'she' : 'he'} matches you</h2>
+              <div className="st-match-bars">
+                {matchBars.map(bar => (
+                  <div className="st-bar-row" key={bar.label}>
+                    <div className="st-bar-head">
+                      <span>{bar.label}</span>
+                      <b>{bar.score}</b>
+                    </div>
+                    <div className="st-bar-track">
+                      <i style={{ width: `${bar.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="st-card st-profile-card">
+              <h2>Teaching expertise</h2>
+              <div className="st-expertise-block">
+                <span className="st-expertise-label">Topics</span>
+                <div className="st-expertise-pills">
+                  {(activeTeacher.allTopics || activeTeacher.topics).map(topic => (
+                    <span
+                      key={topic}
+                      className={topic.toLowerCase().includes(needs.topic.toLowerCase()) ? 'selected' : ''}
+                    >
+                      {topic}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="st-expertise-block">
+                <span className="st-expertise-label">Education levels</span>
+                <div className="st-expertise-pills">
+                  {(activeTeacher.levels || ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']).map(level => (
+                    <span key={level} className={level === needs.level ? 'selected' : ''}>
+                      {level}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </article>
+
+            <article className="st-card st-profile-card">
+              <h2>Shared resources and quizzes</h2>
+              <div className="st-resource-list">
+                {(activeTeacher.resources || []).map(resource => (
+                  <div className="st-resource-item" key={resource.title}>
+                    <span className="st-resource-name">
+                      <span className="st-resource-icon" aria-hidden="true">
+                        {resource.kind === 'quiz' ? '☑' : '📄'}
+                      </span>
+                      {resource.title}
+                    </span>
+                    <span className="st-resource-badge">Available after booking</span>
+                  </div>
+                ))}
+              </div>
+            </article>
+          </section>
+
+          <aside className="st-card st-booking-card">
+            <div className="st-booking-head">
+              <strong>NPR {activeTeacher.rate}</strong>
+              <span>per session</span>
+            </div>
+
+            <form onSubmit={sendRequest} className="st-booking-form">
+              <fieldset className="st-field st-fieldset">
+                <legend className="st-label">Choose a time</legend>
+                <div className="st-slot-list">
+                  {slots.map(value => (
+                    <label className={`st-slot-item ${slot === value ? 'selected' : ''}`} key={value}>
+                      <input
+                        type="radio"
+                        name="slot"
+                        checked={slot === value}
+                        onChange={() => setSlot(value)}
+                      />
+                      <span>{value}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <label className="st-field">
+                <span className="st-label">Note for the teacher</span>
+                <textarea
+                  rows="3"
+                  maxLength={500}
+                  value={note}
+                  onChange={event => setNote(event.target.value)}
+                  placeholder="Share what you want to focus on in this session."
+                />
+              </label>
+
+              <div className="st-booking-meta">
+                <div>
+                  <span>Mode</span>
+                  {activeTeacher.modes.length > 1 ? (
+                    <select
+                      className="st-inline-mode-select"
+                      value={mode}
+                      onChange={event => setMode(event.target.value)}
+                      aria-label="Session mode"
+                    >
+                      {activeTeacher.modes.map(item => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <strong>{mode}</strong>
+                  )}
+                </div>
+                <div>
+                  <span>Status after sending</span>
+                  <strong className="amber">Pending teacher reply</strong>
+                </div>
+              </div>
+
+              <button type="submit" className="st-btn-primary st-booking-submit" disabled={submitting}>
+                {submitting ? 'Sending request…' : 'Send session request'}
+              </button>
+
+              <p className="st-booking-footnote">
+                You only pay in NPR (eSewa or Khalti test environment) after {activeTeacher.name} accepts your request.
+              </p>
+
+              {message && (
+                <div className={`st-booking-alert ${savedSuccess ? 'success' : 'error'}`} role="status">
+                  {message}
+                </div>
+              )}
+            </form>
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
 }
 
-function MatchReason({ label, score, width }) { return <div className="reason-row"><div><span>{label}</span><b>{score}</b></div><span className="reason-track"><i style={{ width }}/></span></div>; }
-function ResourceRow({ title }) { return <div className="resource-row"><span>♧ &nbsp;{title}</span><button>Available after booking</button></div>; }
+export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange }) {
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadSessions = useCallback(async () => {
+    try {
+      const response = await fetch('/api/session-requests', { credentials: 'include' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not load your sessions.');
+      setRequests(data.requests || []);
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof TypeError ? 'Could not reach the server.' : reason.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSessions();
+  }, [loadSessions]);
+
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="sessions" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell">
+        <div className="st-results-header">
+          <h1>My sessions</h1>
+          <button type="button" className="st-btn-primary" onClick={onFindTeacher}>
+            Find a teacher
+          </button>
+        </div>
+
+        {error && <div className="st-booking-alert error">{error}</div>}
+
+        <section className="st-card">
+          {loading ? (
+            <p className="st-muted-copy">Loading your session requests…</p>
+          ) : requests.length === 0 ? (
+            <div className="st-empty-card">
+              <h2>No session requests yet</h2>
+              <p>Complete your learning requirement and request a session with a matched teacher.</p>
+              <button type="button" className="st-btn-primary" onClick={onFindTeacher}>
+                Find a teacher
+              </button>
+            </div>
+          ) : (
+            <div className="st-session-list">
+              {requests.map(item => (
+                <article className="st-session-row" key={item._id}>
+                  <div>
+                    <div className="st-teacher-name-row">
+                      <h3>{item.teacherName}</h3>
+                      <span className={`st-status-badge status-${item.status}`}>
+                        {item.status === 'pending' ? 'Pending teacher reply' : item.status}
+                      </span>
+                    </div>
+                    <p className="st-teacher-subline">
+                      {item.level} · {item.subject} · {item.topic} · {item.mode}
+                    </p>
+                    <p className="st-session-slot">Slot: {item.slot}</p>
+                    {item.note && <p className="st-session-note">“{item.note}”</p>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+export function StudentQuizzesTab({ user, needs, onFindTeacher, onSignOut, onTabChange }) {
+  const quizzes = [
+    {
+      id: 'q1',
+      title: 'Height and Distance Practice Quiz',
+      topic: `${needs.level} · ${needs.topic}`,
+      questions: '10 questions · ~15 mins',
+      teacher: 'Prakash Thapa',
+      status: 'Available after booking',
+    },
+    {
+      id: 'q2',
+      title: 'Trigonometric Ratios Quick Check',
+      topic: `${needs.level} · ${needs.subject}`,
+      questions: '8 questions · ~10 mins',
+      teacher: 'Anita Gurung',
+      status: 'Available after booking',
+    },
+  ];
+
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="quizzes" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell">
+        <div className="st-results-header">
+          <h1>Quizzes</h1>
+          <button type="button" className="st-btn-secondary" onClick={onFindTeacher}>
+            Browse teachers
+          </button>
+        </div>
+        <div className="st-tab-grid">
+          {quizzes.map(quiz => (
+            <article className="st-card st-tab-card" key={quiz.id}>
+              <span className="st-resource-badge">{quiz.status}</span>
+              <h2>{quiz.title}</h2>
+              <p>{quiz.topic} · {quiz.questions}</p>
+              <small>Shared by {quiz.teacher}</small>
+            </article>
+          ))}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export function StudentProgressTab({ user, needs, onFindTeacher, onSignOut, onTabChange }) {
+  return (
+    <main className="st-page">
+      <StudentHeader user={user} activeTab="progress" onTabChange={onTabChange} onSignOut={onSignOut} />
+      <div className="st-shell">
+        <div className="st-results-header">
+          <h1>Progress</h1>
+          <button type="button" className="st-btn-primary" onClick={onFindTeacher}>
+            Book a session
+          </button>
+        </div>
+        <div className="st-tab-grid">
+          <article className="st-card st-tab-card">
+            <span className="st-step-kicker">Current focus</span>
+            <h2>{needs.subject} — {needs.topic}</h2>
+            <p>{needs.level} · Preferred mode: {needs.mode}</p>
+            <small>Free slots: {formatSummarySlots(needs)}</small>
+          </article>
+          <article className="st-card st-tab-card">
+            <span className="st-step-kicker">Learning milestones</span>
+            <h2>Ready for your first session</h2>
+            <p>Once your teacher accepts a session request, completed lessons and quiz scores will be tracked here.</p>
+          </article>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 export { teachers };
