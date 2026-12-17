@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { LearningRequirementPage, RecommendedTeachersPage, TeacherProfilePage, teachers } from './DiscoveryPages.jsx';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = import.meta.env.VITE_API_URL || '';
 
 function pageFromPath(path) {
   if (path === '/signin') return 'signin';
@@ -8,12 +9,17 @@ function pageFromPath(path) {
   if (path === '/admin/login') return 'adminSignin';
   if (path === '/dashboard') return 'dashboard';
   if (path === '/admin') return 'admin';
+  if (path === '/requirements') return 'requirements';
+  if (path === '/teachers') return 'teachers';
+  if (path === '/teacher-profile') return 'teacherProfile';
   return 'home';
 }
 
 function pathForPage(page) {
-  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin' })[page] || '/';
+  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin', requirements: '/requirements', teachers: '/teachers', teacherProfile: '/teacher-profile' })[page] || '/';
 }
+
+const protectedPages = ['dashboard', 'admin', 'requirements', 'teachers', 'teacherProfile'];
 
 function Brand({ light = false }) {
   return <a className={`brand ${light ? 'brand-light' : ''}`} href="#home" onClick={e => e.preventDefault()}><span className="brand-mark">m</span><span>meet my teacher<span className="brand-dot">.</span></span></a>;
@@ -28,7 +34,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState('student');
   const [message, setMessage] = useState('');
   const [currentUser, setCurrentUser] = useState(null);
-  const [checkingSession, setCheckingSession] = useState(page === 'dashboard' || page === 'admin');
+  const [checkingSession, setCheckingSession] = useState(protectedPages.includes(page));
+  const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
+  const [selectedTeacher, setSelectedTeacher] = useState(teachers[0]);
 
   const go = (next, mode = 'student', replace = false) => {
     setMessage('');
@@ -48,10 +56,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!['dashboard', 'admin'].includes(page)) return;
+    if (!protectedPages.includes(page)) return;
     if (currentUser) {
       if (page === 'admin' && currentUser.role !== 'admin') go('dashboard', 'student', true);
       if (page === 'dashboard' && currentUser.role === 'admin') go('admin', 'student', true);
+      if (['requirements', 'teachers', 'teacherProfile'].includes(page) && currentUser.role !== 'student') go('dashboard', 'teacher', true);
       return;
     }
     let active = true;
@@ -88,7 +97,13 @@ export default function App() {
   }
   if (page === 'dashboard') {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your dashboard…</main>;
-    return <Dashboard user={currentUser} onSignOut={signOut} />;
+    return <Dashboard user={currentUser} onSignOut={signOut} onFindTeacher={() => go('requirements')} onOpenMatches={() => go('teachers')} onOpenProfile={() => { setSelectedTeacher(teachers[0]); go('teacherProfile'); }} />;
+  }
+  if (['requirements', 'teachers', 'teacherProfile'].includes(page)) {
+    if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your learning space…</main>;
+    if (page === 'requirements') return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => go('dashboard')} onSignOut={signOut}/>;
+    if (page === 'teachers') return <RecommendedTeachersPage user={currentUser} needs={learningNeeds} onBack={() => go('requirements')} onProfile={teacher => { setSelectedTeacher(teacher); go('teacherProfile'); }} onSignOut={signOut}/>;
+    return <TeacherProfilePage user={currentUser} teacher={selectedTeacher} needs={learningNeeds} onBack={() => go('teachers')} onSignOut={signOut}/>;
   }
   return <Landing go={go} />;
 }
@@ -150,16 +165,24 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
     </form>{!adminPortal && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><button className="google-button" type="button" onClick={() => setMessage('Google sign-in is not configured yet.')}><span className="google-g">G</span> Continue with Google</button></>}<div className="auth-help">Having trouble {signup ? 'creating an account' : 'signing in'}? Contact your school coordinator or <a href="mailto:hello@meetmyteacher.com">platform support</a>.</div></div><footer className="auth-footer"><span>© 2026 Meet My Teacher</span><span><i/> Your details stay yours.</span></footer></section></main>;
 }
 
-function Dashboard({ user, onSignOut }) {
+function Dashboard({ user, onSignOut, onFindTeacher, onOpenMatches, onOpenProfile }) {
   const isTeacher = user.role === 'teacher';
   return <main className="dashboard-page">
     <header className="dashboard-nav"><Brand/><div className="dashboard-account"><span className="dashboard-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header>
     <section className="dashboard-welcome"><span className="eyebrow"><span className="eyebrow-dot"/> {isTeacher ? 'TEACHER WORKSPACE' : 'STUDENT WORKSPACE'}</span><h1>Welcome back, <em>{user.name.split(' ')[0]}.</em></h1><p>{isTeacher ? 'Your teaching workspace is ready. New students and sessions will appear here.' : 'Your learning dashboard is ready. Find a teacher and keep your progress moving.'}</p></section>
     <section className="dashboard-grid">
-      <article className="dashboard-card dashboard-card-feature"><span className="dashboard-icon">{isTeacher ? '✳' : '⌕'}</span><div><h2>{isTeacher ? 'Your teaching space' : 'Find your teacher'}</h2><p>{isTeacher ? 'Manage your profile and share the subjects you teach.' : 'Tell us what you’re working on and we’ll help you find the right match.'}</p></div><span className="dashboard-card-arrow">↗</span></article>
+      <article className="dashboard-card dashboard-card-feature"><span className="dashboard-icon">{isTeacher ? '✳' : '⌕'}</span><div><h2>{isTeacher ? 'Your teaching space' : 'Find your teacher'}</h2><p>{isTeacher ? 'Manage your profile and share the subjects you teach.' : 'Tell us what you’re working on and we’ll help you find the right match.'}</p>{!isTeacher && <button className="dashboard-action" onClick={onFindTeacher}>Start matching <span>↗</span></button>}</div><span className="dashboard-card-arrow">↗</span></article>
       <article className="dashboard-card"><span className="dashboard-stat">0</span><h2>{isTeacher ? 'New requests' : 'Your sessions'}</h2><p>Nothing here yet. Your activity will show up as you get started.</p></article>
       <article className="dashboard-card"><span className="dashboard-stat dashboard-stat-text">{user.role}</span><h2>Account type</h2><p>Signed in as {user.email}</p></article>
     </section>
+    {!isTeacher && <section className="student-journey" aria-labelledby="student-journey-title">
+      <div className="student-journey-heading"><div><span className="eyebrow"><span className="eyebrow-dot"/> YOUR LEARNING JOURNEY</span><h2 id="student-journey-title">Jump to any step</h2></div><p>Your learning details stay saved while you move between these pages.</p></div>
+      <div className="student-journey-grid">
+        <button className="journey-card" onClick={onFindTeacher}><span className="journey-step">PAGE 3</span><span className="journey-icon">⌕</span><strong>Learning requirement</strong><small>Choose your subject, topic, and availability.</small><span className="journey-arrow">↗</span></button>
+        <button className="journey-card" onClick={onOpenMatches}><span className="journey-step">PAGE 4</span><span className="journey-icon">✳</span><strong>Recommended teachers</strong><small>Review matches and filter by your preferences.</small><span className="journey-arrow">↗</span></button>
+        <button className="journey-card" onClick={onOpenProfile}><span className="journey-step">PAGE 5</span><span className="journey-icon">◉</span><strong>Teacher profile & booking</strong><small>View match details and request a session.</small><span className="journey-arrow">↗</span></button>
+      </div>
+    </section>}
   </main>;
 }
 

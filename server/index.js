@@ -5,6 +5,8 @@ import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
+import sessionRequestRoutes from "./routes/sessionRequests.js";
+import { requireDatabase } from "./middleware/database.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
@@ -15,34 +17,42 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
-app.use("/api/admin", adminRoutes);
+app.use("/api/admin", requireDatabase, adminRoutes);
+app.use("/api/session-requests", requireDatabase, sessionRequestRoutes);
 
 app.get("/api/health", (_request, response) => {
-  response.json({ status: "ok", database: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
+  const connected = mongoose.connection.readyState === 1;
+  response.status(connected ? 200 : 503).json({ status: connected ? "ok" : "unavailable", database: connected ? "connected" : "disconnected" });
 });
 
-async function start() {
+async function connectDatabase() {
   if (!process.env.MONGODB_URI) {
-    throw new Error("MONGODB_URI is missing. Copy .env.example to .env and add your Atlas connection string.");
+    console.error("MONGODB_URI is missing. Add the Atlas connection string to .env.");
+    return;
   }
 
-  await mongoose.connect(process.env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 10000,
-  });
-
-  app.listen(port, () => {
-    console.log(`Meet My Teacher API listening on http://localhost:${port}`);
+  try {
+    await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
     console.log("MongoDB Atlas connected");
-  });
+  } catch (error) {
+    console.error(`MongoDB unavailable: ${error.message}`);
+    console.error("The API is still running and will retry the Atlas connection in 15 seconds.");
+    retryTimer = setTimeout(connectDatabase, 15000);
+    retryTimer.unref();
+  }
 }
 
-start().catch((error) => {
-  console.error(`Could not start the API: ${error.message}`);
-  process.exit(1);
+let retryTimer;
+const server = app.listen(port, () => {
+  console.log(`Meet My Teacher API listening on http://localhost:${port}`);
 });
+
+void connectDatabase();
 
 for (const event of ["SIGINT", "SIGTERM"]) {
   process.on(event, async () => {
+    clearTimeout(retryTimer);
+    await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();
     process.exit(0);
   });

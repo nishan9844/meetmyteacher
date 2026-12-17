@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
+import { requireDatabase } from "../middleware/database.js";
 
 const router = Router();
 const sessionCookie = "meetmyteacher_session";
@@ -30,7 +31,7 @@ function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
 
-router.post("/signup", async (request, response) => {
+router.post("/signup", requireDatabase, async (request, response) => {
   try {
     const { name, email, password, role } = request.body ?? {};
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -66,7 +67,7 @@ router.post("/signup", async (request, response) => {
   }
 });
 
-router.post("/signin", async (request, response) => {
+router.post("/signin", requireDatabase, async (request, response) => {
   try {
     const { email, password, remember, adminPortal } = request.body ?? {};
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -89,7 +90,7 @@ router.post("/signin", async (request, response) => {
   }
 });
 
-router.get("/me", requireAuth, (request, response) => response.json({ user: publicUser(request.user) }));
+router.get("/me", requireDatabase, requireAuth, (request, response) => response.json({ user: publicUser(request.user) }));
 
 router.post("/signout", (_request, response) => {
   response.clearCookie(sessionCookie, {
