@@ -1017,7 +1017,7 @@ export function TeacherProfilePage({
   );
 }
 
-export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange }) {
+export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange, onCheckout }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1080,6 +1080,7 @@ export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange
                     </p>
                     <p className="st-session-slot">Slot: {item.slot}</p>
                     {item.note && <p className="st-session-note">“{item.note}”</p>}
+                    {item.status === 'accepted' && onCheckout && <button type="button" className="st-btn-primary small session-pay-button" onClick={() => onCheckout(item)}>Continue to payment ↗</button>}
                   </div>
                 </article>
               ))}
@@ -1091,7 +1092,7 @@ export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange
   );
 }
 
-export function StudentQuizzesTab({ user, needs, onFindTeacher, onSignOut, onTabChange }) {
+export function StudentQuizzesTab({ user, needs, onFindTeacher, onSignOut, onTabChange, onStartQuiz }) {
   const quizzes = [
     {
       id: 'q1',
@@ -1128,6 +1129,7 @@ export function StudentQuizzesTab({ user, needs, onFindTeacher, onSignOut, onTab
               <h2>{quiz.title}</h2>
               <p>{quiz.topic} · {quiz.questions}</p>
               <small>Shared by {quiz.teacher}</small>
+              {onStartQuiz && <button type="button" className="st-btn-primary small" onClick={onStartQuiz}>Start practice quiz ↗</button>}
             </article>
           ))}
         </div>

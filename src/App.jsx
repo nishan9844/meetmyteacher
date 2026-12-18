@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import AdminDashboard from './AdminDashboard.jsx';
+import TeacherDashboard from './TeacherDashboard.jsx';
+import { StudentHomePage, QuizAttemptPage, QuizResultPage, PaymentCheckoutPage, PaymentReceiptPage } from './LearningFlowPages.jsx';
 import {
   LearningRequirementPage,
   RecommendedTeachersPage,
@@ -21,14 +23,18 @@ function pageFromPath(path) {
   if (path === '/requirements') return 'requirements';
   if (path === '/teachers') return 'teachers';
   if (path === '/teacher-profile') return 'teacherProfile';
+  if (path === '/quiz/attempt') return 'quizAttempt';
+  if (path === '/quiz/result') return 'quizResult';
+  if (path === '/payment/checkout') return 'checkout';
+  if (path === '/payment/receipt') return 'receipt';
   return 'home';
 }
 
 function pathForPage(page) {
-  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin', requirements: '/requirements', teachers: '/teachers', teacherProfile: '/teacher-profile' })[page] || '/';
+  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin', requirements: '/requirements', teachers: '/teachers', teacherProfile: '/teacher-profile', quizAttempt: '/quiz/attempt', quizResult: '/quiz/result', checkout: '/payment/checkout', receipt: '/payment/receipt' })[page] || '/';
 }
 
-const protectedPages = ['dashboard', 'admin', 'requirements', 'teachers', 'teacherProfile'];
+const protectedPages = ['dashboard', 'admin', 'requirements', 'teachers', 'teacherProfile', 'quizAttempt', 'quizResult', 'checkout', 'receipt'];
 
 function Brand({ light = false }) {
   return <a className={`brand ${light ? 'brand-light' : ''}`} href="#home" onClick={e => e.preventDefault()}><span className="brand-mark">m</span><span>meet my teacher<span className="brand-dot">.</span></span></a>;
@@ -46,7 +52,9 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(protectedPages.includes(page));
   const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
   const [selectedTeacher, setSelectedTeacher] = useState(teachers[0]);
-  const [studentTab, setStudentTab] = useState('find');
+  const [studentTab, setStudentTab] = useState('home');
+  const [quizScore, setQuizScore] = useState(null);
+  const [quizAnswers, setQuizAnswers] = useState({});
 
   const go = (next, mode = 'student', replace = false) => {
     setMessage('');
@@ -70,7 +78,7 @@ export default function App() {
     if (currentUser) {
       if (page === 'admin' && currentUser.role !== 'admin') go('dashboard', 'student', true);
       if (page === 'dashboard' && currentUser.role === 'admin') go('admin', 'student', true);
-      if (['requirements', 'teachers', 'teacherProfile'].includes(page) && currentUser.role !== 'student') go('dashboard', 'teacher', true);
+      if (['requirements', 'teachers', 'teacherProfile', 'quizAttempt', 'quizResult', 'checkout', 'receipt'].includes(page) && currentUser.role !== 'student') go('dashboard', 'teacher', true);
       return;
     }
     let active = true;
@@ -118,17 +126,26 @@ export default function App() {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your dashboard…</main>;
     if (currentUser.role === 'student') {
       if (studentTab === 'sessions') {
-        return <StudentSessionsTab user={currentUser} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+        return <StudentSessionsTab user={currentUser} onCheckout={request => { const matched = teachers.find(item => item.name === request.teacherName); if (matched) setSelectedTeacher(matched); go('checkout'); }} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
       }
       if (studentTab === 'quizzes') {
-        return <StudentQuizzesTab user={currentUser} needs={learningNeeds} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+        return <StudentQuizzesTab user={currentUser} needs={learningNeeds} onStartQuiz={() => go('quizAttempt')} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
       }
       if (studentTab === 'progress') {
         return <StudentProgressTab user={currentUser} needs={learningNeeds} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
       }
+      if (studentTab === 'home') return <StudentHomePage user={currentUser} needs={learningNeeds} onTabChange={handleStudentTab} onFindTeacher={() => go('requirements')} onQuiz={() => go('quizAttempt')} onCheckout={() => go('checkout')} onSignOut={signOut} />;
       return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => setStudentTab('sessions')} onTabChange={handleStudentTab} onSignOut={signOut} />;
     }
+    if (currentUser.role === 'teacher') return <TeacherDashboard user={currentUser} onSignOut={signOut} />;
     return <Dashboard user={currentUser} onSignOut={signOut} onFindTeacher={() => go('requirements')} onOpenMatches={() => go('teachers')} onOpenProfile={() => { setSelectedTeacher(teachers[0]); go('teacherProfile'); }} />;
+  }
+  if (['quizAttempt', 'quizResult', 'checkout', 'receipt'].includes(page)) {
+    if (checkingSession || !currentUser) return <main className="dashboard-loading">Opening your learning space…</main>;
+    if (page === 'quizAttempt') return <QuizAttemptPage user={currentUser} onTabChange={handleStudentTab} onSignOut={signOut} onSubmit={(score, answers) => { setQuizScore(score); setQuizAnswers(answers || {}); go('quizResult'); }} onBack={() => { setStudentTab('quizzes'); go('dashboard'); }} />;
+    if (page === 'quizResult') return <QuizResultPage user={currentUser} onTabChange={handleStudentTab} onSignOut={signOut} score={quizScore} answers={quizAnswers} onRetry={() => go('quizAttempt')} onQuizzes={() => { setStudentTab('quizzes'); go('dashboard'); }} />;
+    if (page === 'checkout') return <PaymentCheckoutPage user={currentUser} onTabChange={handleStudentTab} onSignOut={signOut} teacher={selectedTeacher} onBack={() => go('teacherProfile')} onComplete={() => go('receipt')} />;
+    return <PaymentReceiptPage user={currentUser} onTabChange={handleStudentTab} onSignOut={signOut} teacher={selectedTeacher} onDashboard={() => { setStudentTab('sessions'); go('dashboard'); }} />;
   }
   if (['requirements', 'teachers', 'teacherProfile'].includes(page)) {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your learning space…</main>;
