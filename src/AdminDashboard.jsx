@@ -8,6 +8,13 @@ const NAV_TABS = [
   { id: 'users', label: 'Users' },
   { id: 'subjects', label: 'Subjects and topics' },
   { id: 'reports', label: 'Reports' },
+  { id: 'content', label: 'Reported content' },
+];
+
+const sampleContentReports = [
+  { id: 'report-1', content: 'Grade 10 Trigonometry formula guide', kind: 'Learning resource', reason: 'The file appears to contain unrelated promotional material.', reporter: 'Aarav Sharma', owner: 'Prakash Thapa', age: 'Today', status: 'open' },
+  { id: 'report-2', content: 'Teacher profile: Mina Shrestha', kind: 'Teacher profile', reason: 'Subject and qualification details may be inaccurate.', reporter: 'Nisha Adhikari', owner: 'Mina Shrestha', age: 'Yesterday', status: 'open' },
+  { id: 'report-3', content: 'Height and distance quiz', kind: 'Quiz', reason: 'One question has an unclear answer key.', reporter: 'Sita Rai', owner: 'Kabita Poudel', age: '2 days ago', status: 'reviewed' },
 ];
 
 function getInitials(name = 'Administrator') {
@@ -36,6 +43,8 @@ export default function AdminDashboard({ user, onSignOut }) {
   const [commissionInput, setCommissionInput] = useState('10');
   const [savingCommission, setSavingCommission] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
+  const [contentReports, setContentReports] = useState(() => { try { return JSON.parse(localStorage.getItem('mmt-admin-content-reports')) || sampleContentReports; } catch { return sampleContentReports; } });
+  const [reportFilter, setReportFilter] = useState('all');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -292,6 +301,19 @@ export default function AdminDashboard({ user, onSignOut }) {
     registeredStudents: 0,
     verifiedTeachers: 0,
     openSessionRequests: 0,
+  };
+
+  const updateContentReport = (id, status) => {
+    const next = contentReports.map(item => item.id === id ? { ...item, status } : item);
+    setContentReports(next);
+    localStorage.setItem('mmt-admin-content-reports', JSON.stringify(next));
+    showNotice(`Report marked ${status}.`);
+  };
+
+  const renderContentReports = () => {
+    const visible = reportFilter === 'all' ? contentReports : contentReports.filter(item => item.status === reportFilter);
+    const openCount = contentReports.filter(item => item.status === 'open').length;
+    return <section className="ac-card ac-content-reports"><div className="ac-card-head"><div><span className="ac-modal-kicker">SAFETY AND QUALITY</span><h2>Reported content <span className="ac-report-count">{openCount} open</span></h2><p className="ac-report-intro">Review reports submitted about teacher profiles, quizzes, and learning resources.</p></div><div className="ac-report-filter" role="group" aria-label="Filter content reports">{[['all','All'],['open','Open'],['reviewed','Reviewed'],['dismissed','Dismissed']].map(([id,label])=><button key={id} className={reportFilter===id?'active':''} onClick={()=>setReportFilter(id)}>{label}</button>)}</div></div>{visible.length===0?<p className="ac-empty">No {reportFilter} reports.</p>:<div className="ac-report-list">{visible.map(item=><article className="ac-report-item" key={item.id}><div className="ac-report-item-main"><div className="ac-report-title"><span className="ac-report-kind">{item.kind}</span><span className={`ac-report-status ${item.status}`}>{item.status}</span></div><h3>{item.content}</h3><p>{item.reason}</p><small>Reported by {item.reporter} · Submitted {item.age} · Owner: {item.owner}</small></div><div className="ac-report-actions">{item.status==='open'?<><button className="ac-btn ac-btn-outline" onClick={()=>updateContentReport(item.id,'dismissed')}>Dismiss</button><button className="ac-btn ac-btn-approve" onClick={()=>updateContentReport(item.id,'reviewed')}>Mark reviewed</button></>:<button className="ac-btn ac-btn-outline" onClick={()=>updateContentReport(item.id,'open')}>Reopen</button>}</div></article>)}</div>}<p className="ac-report-demo-note">Prototype reports are sample items stored in this browser. User-submitted reports are not connected yet.</p></section>;
   };
 
   const adminInitials = getInitials(user?.name || 'Administrator');
@@ -586,6 +608,7 @@ export default function AdminDashboard({ user, onSignOut }) {
     users: 'Users',
     subjects: 'Subjects and topics',
     reports: 'Reports & commission',
+    content: 'Reported content',
   })[activeTab];
 
   return (
@@ -700,6 +723,8 @@ export default function AdminDashboard({ user, onSignOut }) {
             {renderCommissionCard()}
           </div>
         )}
+
+        {activeTab === 'content' && <div className="ac-single-col">{renderContentReports()}</div>}
       </div>
 
       {selectedTeacher && (
