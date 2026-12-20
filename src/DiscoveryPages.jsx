@@ -23,6 +23,25 @@ const SUBJECT_TOPICS = {
   English: ['Essay writing', 'Grammar', 'Reading comprehension'],
 };
 
+function makeTeacher({ id, name, subject, topics, levels, years, rate, rating, reviews, score, days, tone, modes = ['Online'], about, resources }) {
+  const firstName = name.split(' ')[0];
+  const initials = name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase();
+  const topicPoints = Math.max(20, Math.min(30, score - 66));
+  const ratingPoints = score - 58 - topicPoints;
+  return {
+    id, name, firstName, initials, avatarTone: tone, subject,
+    detail: `${levels[0]} to ${levels[levels.length - 1]} · ${years} years experience`,
+    profileMeta: `${subject} teacher · ${years} years · ${levels[0]} to ${levels[levels.length - 1]}`,
+    topics, allTopics: topics, levels, rate, rating, reviews, score,
+    availability: `${days.join(', ')} · 4–7 PM`, modes, hasFreeSlot: true,
+    whyMatch: `Teaches ${subject} across ${levels[0]} to ${levels[levels.length - 1]} and has available ${days.join('/')} sessions.`,
+    breakdown: { subject: 30, topic: topicPoints, level: 18, availability: 10, rating: ratingPoints, ratingLabel: `Rating ${ratingPoints}/10` },
+    about,
+    slots: [`${days[0]} 16 Dec · 4:00 to 5:00 PM`, `${days[0]} 16 Dec · 5:00 to 6:00 PM`, `${days[1] || days[0]} 18 Dec · 5:00 to 6:00 PM`],
+    resources,
+  };
+}
+
 const teachers = [
   {
     id: 'prakash-thapa',
@@ -185,6 +204,36 @@ const teachers = [
       { title: 'Trigonometry Basics Quiz (10 questions)', kind: 'quiz' },
     ],
   },
+  makeTeacher({
+    id: 'nabin-shrestha', name: 'Nabin Shrestha', subject: 'Physics', topics: ['Mechanics', 'Optics', 'Waves'], levels: ['Grade 10', 'Grade 11', 'Grade 12'], years: 7, rate: 850, rating: '4.8', reviews: 31, score: 94, days: ['Mon', 'Thu'], tone: 'sky',
+    about: 'Physics tutor focused on clear diagrams, experiments, and step-by-step problem solving for secondary and higher secondary students.',
+    resources: [{ title: 'Mechanics problem-solving notes (PDF)', kind: 'doc' }, { title: 'Optics concept check (10 questions)', kind: 'quiz' }],
+  }),
+  makeTeacher({
+    id: 'asha-koirala', name: 'Asha Koirala', subject: 'English', topics: ['Grammar', 'Essay writing', 'Reading comprehension'], levels: ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'], years: 5, rate: 700, rating: '4.9', reviews: 27, score: 93, days: ['Tue', 'Fri'], tone: 'peach', modes: ['Online', 'Physical'],
+    about: 'English teacher helping learners write with confidence, improve grammar, and build strong reading comprehension through guided practice.',
+    resources: [{ title: 'Essay planning worksheet (PDF)', kind: 'doc' }, { title: 'Grammar essentials quiz (8 questions)', kind: 'quiz' }],
+  }),
+  makeTeacher({
+    id: 'bikash-adhikari', name: 'Bikash Adhikari', subject: 'Science', topics: ['Human biology', 'Electricity', 'Optics'], levels: ['Grade 8', 'Grade 9', 'Grade 10'], years: 6, rate: 750, rating: '4.7', reviews: 19, score: 91, days: ['Mon', 'Wed'], tone: 'mint', modes: ['Online', 'Physical'],
+    about: 'Makes science approachable with everyday examples, simple demonstrations, and focused preparation for school assessments.',
+    resources: [{ title: 'Electricity revision sheet (PDF)', kind: 'doc' }, { title: 'Human biology quick quiz (10 questions)', kind: 'quiz' }],
+  }),
+  makeTeacher({
+    id: 'ritu-maharjan', name: 'Ritu Maharjan', subject: 'Chemistry', topics: ['Chemical equations', 'Acids and bases', 'Organic chemistry'], levels: ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'], years: 8, rate: 950, rating: '4.9', reviews: 36, score: 96, days: ['Wed', 'Sat'], tone: 'lavender',
+    about: 'Chemistry educator who breaks complex reactions into manageable steps and connects theory with practical examples.',
+    resources: [{ title: 'Balancing equations practice (PDF)', kind: 'doc' }, { title: 'Acids and bases review (12 questions)', kind: 'quiz' }],
+  }),
+  makeTeacher({
+    id: 'sanjay-basnet', name: 'Sanjay Basnet', subject: 'Computer Science', topics: ['C Programming', 'DBMS', 'Data structures', 'Web basics'], levels: ['Grade 11', 'Grade 12', 'Bachelor'], years: 4, rate: 1000, rating: '4.6', reviews: 14, score: 89, days: ['Tue', 'Thu'], tone: 'sky',
+    about: 'Computer science mentor teaching programming fundamentals, database design, and practical web development through small projects.',
+    resources: [{ title: 'C programming starter exercises (PDF)', kind: 'doc' }, { title: 'SQL and DBMS checkpoint (10 questions)', kind: 'quiz' }],
+  }),
+  makeTeacher({
+    id: 'pratima-thapa', name: 'Pratima Thapa', subject: 'Mathematics', topics: ['Algebra', 'Statistics', 'Mensuration'], levels: ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11'], years: 9, rate: 900, rating: '4.9', reviews: 42, score: 95, days: ['Mon', 'Fri'], tone: 'peach',
+    about: 'Experienced mathematics teacher helping learners build confidence in algebra, statistics, and geometry with patient guided practice.',
+    resources: [{ title: 'Algebra foundations workbook (PDF)', kind: 'doc' }, { title: 'Statistics practice quiz (10 questions)', kind: 'quiz' }],
+  }),
 ];
 
 function getInitials(name = 'Aarav Sharma') {
@@ -594,6 +643,7 @@ function TeacherCard({ teacher, onProfile }) {
 export function RecommendedTeachersPage({
   user,
   needs,
+  teacherProfiles = teachers,
   onProfile,
   onBack,
   onSignOut,
@@ -606,7 +656,7 @@ export function RecommendedTeachersPage({
   const [hasFreeSlot, setHasFreeSlot] = useState(true);
   const [sortBy, setSortBy] = useState('Best match');
 
-  const filtered = useMemo(() => teachers.filter(teacher => {
+  const filtered = useMemo(() => teacherProfiles.filter(teacher => {
     if (teacher.rate > Number(maxPrice)) return false;
     if (filterOnline || filterPhysical) {
       const matchesMode =
@@ -618,7 +668,7 @@ export function RecommendedTeachersPage({
     if (minRating === '4.5+' && (!teacher.rating || Number(teacher.rating) < 4.5)) return false;
     if (hasFreeSlot && !teacher.hasFreeSlot) return false;
     return true;
-  }), [maxPrice, filterOnline, filterPhysical, minRating, hasFreeSlot]);
+  }), [teacherProfiles, maxPrice, filterOnline, filterPhysical, minRating, hasFreeSlot]);
 
   const ordered = useMemo(() => [...filtered].sort((a, b) => {
     if (sortBy === 'Price: low to high') return a.rate - b.rate;
@@ -766,13 +816,14 @@ export function RecommendedTeachersPage({
 export function TeacherProfilePage({
   user,
   teacher,
+  teacherProfiles = teachers,
   needs,
   onBack,
   onSignOut,
   onTabChange,
 }) {
-  const activeTeacher = teacher || teachers[0];
-  const slots = activeTeacher.slots || teachers[0].slots;
+  const activeTeacher = teacher || teacherProfiles[0];
+  const slots = activeTeacher.slots || teacherProfiles[0].slots;
   const [slot, setSlot] = useState(slots[0]);
   const [mode, setMode] = useState(
     activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0],
@@ -785,7 +836,7 @@ export function TeacherProfilePage({
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
-    setSlot((activeTeacher.slots || teachers[0].slots)[0]);
+    setSlot((activeTeacher.slots || teacherProfiles[0].slots)[0]);
     setMode(activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0]);
     setMessage('');
     setSavedSuccess(false);

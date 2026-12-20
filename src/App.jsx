@@ -58,6 +58,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(protectedPages.includes(page));
   const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
   const [selectedTeacher, setSelectedTeacher] = useState(teachers[0]);
+  const [teacherProfiles, setTeacherProfiles] = useState(teachers);
   const [studentTab, setStudentTab] = useState('home');
   const [quizScore, setQuizScore] = useState(null);
   const [quizAnswers, setQuizAnswers] = useState({});
@@ -106,6 +107,24 @@ export default function App() {
     return () => { active = false; };
   }, [page, currentUser]);
 
+  useEffect(() => {
+    if (currentUser?.role !== 'student') return undefined;
+    let active = true;
+    fetch(`${API_URL}/api/teachers`, { credentials: 'include' })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'Could not load teacher profiles.');
+        return payload.teachers || [];
+      })
+      .then(profiles => {
+        if (!active || !profiles.length) return;
+        setTeacherProfiles(profiles);
+        setSelectedTeacher(previous => profiles.find(item => item.id === previous.id) || profiles[0]);
+      })
+      .catch(error => { if (active) console.warn('Teacher profiles unavailable; using the built-in preview list.', error.message); });
+    return () => { active = false; };
+  }, [currentUser]);
+
   const signOut = async () => {
     try { await fetch(`${API_URL}/api/auth/signout`, { method: 'POST', credentials: 'include' }); } finally {
       setCurrentUser(null);
@@ -134,7 +153,7 @@ export default function App() {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your dashboard…</main>;
     if (currentUser.role === 'student') {
       if (studentTab === 'sessions') {
-        return <StudentSessionsTab user={currentUser} onManage={request => { setSelectedSession(request); go('manageSession'); }} onRate={request => { setSelectedSession(request); go('rateSession'); }} onCheckout={request => { const matched = teachers.find(item => item.name === request.teacherName); if (matched) setSelectedTeacher(matched); go('checkout'); }} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
+        return <StudentSessionsTab user={currentUser} onManage={request => { setSelectedSession(request); go('manageSession'); }} onRate={request => { setSelectedSession(request); go('rateSession'); }} onCheckout={request => { const matched = teacherProfiles.find(item => item.name === request.teacherName); if (matched) setSelectedTeacher(matched); go('checkout'); }} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
       }
       if (studentTab === 'quizzes') {
         return <StudentQuizzesTab user={currentUser} needs={learningNeeds} onStartQuiz={() => go('quizAttempt')} onFindTeacher={() => { setStudentTab('find'); go('requirements'); }} onTabChange={handleStudentTab} onSignOut={signOut} />;
@@ -146,7 +165,7 @@ export default function App() {
       return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => setStudentTab('sessions')} onTabChange={handleStudentTab} onSignOut={signOut} />;
     }
     if (currentUser.role === 'teacher') return <TeacherDashboard user={currentUser} onSignOut={signOut} />;
-    return <Dashboard user={currentUser} onSignOut={signOut} onFindTeacher={() => go('requirements')} onOpenMatches={() => go('teachers')} onOpenProfile={() => { setSelectedTeacher(teachers[0]); go('teacherProfile'); }} />;
+    return <Dashboard user={currentUser} onSignOut={signOut} onFindTeacher={() => go('requirements')} onOpenMatches={() => go('teachers')} onOpenProfile={() => { setSelectedTeacher(teacherProfiles[0]); go('teacherProfile'); }} />;
   }
   if (['quizAttempt', 'quizResult', 'checkout', 'receipt', 'manageSession', 'notifications', 'rateSession', 'assessmentPassed', 'certificate'].includes(page)) {
     if (checkingSession || !currentUser) return <main className="dashboard-loading">Opening your learning space…</main>;
@@ -163,8 +182,8 @@ export default function App() {
   if (['requirements', 'teachers', 'teacherProfile'].includes(page)) {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening your learning space…</main>;
     if (page === 'requirements') return <LearningRequirementPage user={currentUser} needs={learningNeeds} setNeeds={setLearningNeeds} onContinue={() => go('teachers')} onCancel={() => handleStudentTab('sessions')} onTabChange={handleStudentTab} onSignOut={signOut}/>;
-    if (page === 'teachers') return <RecommendedTeachersPage user={currentUser} needs={learningNeeds} onBack={() => go('requirements')} onProfile={teacher => { setSelectedTeacher(teacher); go('teacherProfile'); }} onTabChange={handleStudentTab} onSignOut={signOut}/>;
-    return <TeacherProfilePage user={currentUser} teacher={selectedTeacher} needs={learningNeeds} onBack={() => go('teachers')} onTabChange={handleStudentTab} onSignOut={signOut}/>;
+    if (page === 'teachers') return <RecommendedTeachersPage user={currentUser} needs={learningNeeds} teacherProfiles={teacherProfiles} onBack={() => go('requirements')} onProfile={teacher => { setSelectedTeacher(teacher); go('teacherProfile'); }} onTabChange={handleStudentTab} onSignOut={signOut}/>;
+    return <TeacherProfilePage user={currentUser} teacher={selectedTeacher} teacherProfiles={teacherProfiles} needs={learningNeeds} onBack={() => go('teachers')} onTabChange={handleStudentTab} onSignOut={signOut}/>;
   }
   return <Landing go={go} />;
 }
