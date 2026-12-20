@@ -16,6 +16,20 @@ router.get("/inbox", requireAuth, async (request, response) => {
 });
 
 router.patch("/:requestId", requireAuth, async (request, response) => {
+  if (request.user.role === "student") {
+    const { status, slot } = request.body ?? {};
+    const changes = {};
+    if (status === "cancelled") changes.status = "cancelled";
+    if (typeof slot === "string" && slot.trim()) changes.slot = slot.trim().slice(0, 100);
+    if (!Object.keys(changes).length) return response.status(400).json({ message: "Choose a new session time or cancel this request." });
+    const updated = await SessionRequest.findOneAndUpdate(
+      { _id: request.params.requestId, student: request.user._id, status: { $in: ["pending", "accepted"] } },
+      changes,
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!updated) return response.status(404).json({ message: "This active session could not be found." });
+    return response.json({ request: { id: updated.id, status: updated.status, slot: updated.slot } });
+  }
   if (request.user.role !== "teacher") {
     return response.status(403).json({ message: "Only teacher accounts can update session requests." });
   }

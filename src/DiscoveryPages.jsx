@@ -1017,7 +1017,7 @@ export function TeacherProfilePage({
   );
 }
 
-export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange, onCheckout }) {
+export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange, onCheckout, onManage, onRate }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1080,7 +1080,7 @@ export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange
                     </p>
                     <p className="st-session-slot">Slot: {item.slot}</p>
                     {item.note && <p className="st-session-note">“{item.note}”</p>}
-                    {item.status === 'accepted' && onCheckout && <button type="button" className="st-btn-primary small session-pay-button" onClick={() => onCheckout(item)}>Continue to payment ↗</button>}
+                    <div className="session-actions">{item.status === 'accepted' && onCheckout && <button type="button" className="st-btn-primary small session-pay-button" onClick={() => onCheckout(item)}>Continue to payment ↗</button>}{['pending','accepted'].includes(item.status) && onManage && <button type="button" className="st-btn-secondary small" onClick={() => onManage(item)}>Reschedule or cancel</button>}{item.status === 'accepted' && onRate && <button type="button" className="st-btn-secondary small" onClick={() => onRate(item)}>Rate session</button>}</div>
                   </div>
                 </article>
               ))}
