@@ -717,8 +717,10 @@ export default function AdminDashboard({ user, onSignOut }) {
           >
             <div className="ac-modal-head">
               <div>
-                <span className="ac-modal-kicker">TEACHER VERIFICATION PROFILE</span>
+                <button type="button" className="ac-detail-back" onClick={() => setSelectedTeacher(null)}>← Back to verification queue</button>
+                <span className="ac-modal-kicker">TEACHER VERIFICATION · APPLICATION DETAIL</span>
                 <h2 id="ac-modal-title">{selectedTeacher.name}</h2>
+                <p className="ac-detail-subtitle">Review this teacher’s profile and submitted qualification before making a decision.</p>
               </div>
               <button
                 type="button"
@@ -730,7 +732,9 @@ export default function AdminDashboard({ user, onSignOut }) {
               </button>
             </div>
 
-            <dl className="ac-modal-details">
+            <div className="ac-detail-summary"><span className={`ac-status-pill ${selectedTeacher.status === 'approved' ? 'active' : selectedTeacher.status === 'rejected' ? 'rejected' : 'pending'}`}>{formatRole(selectedTeacher.status)}</span><span>Submitted {selectedTeacher.createdAt ? new Date(selectedTeacher.createdAt).toLocaleDateString() : 'Recently'}</span>{selectedTeacher.reviewedAt&&<span>Reviewed {new Date(selectedTeacher.reviewedAt).toLocaleDateString()}</span>}</div>
+
+            <div className="ac-detail-grid"><div><dl className="ac-modal-details">
               <div>
                 <dt>Subject & level</dt>
                 <dd>{selectedTeacher.subject} · {selectedTeacher.level}</dd>
@@ -753,10 +757,14 @@ export default function AdminDashboard({ user, onSignOut }) {
 
             {selectedTeacher.bio && <p className="ac-modal-bio">{selectedTeacher.bio}</p>}
 
-            <div className="ac-certificate-box">
+            <section className="ac-detail-review-notes"><h3>Review checklist</h3><p>Confirm the teacher’s subject and grade level, experience, and attached qualification details before approving.</p><ul><li><span>✓</span> Profile information submitted</li><li><span>✓</span> Teaching subject and level listed</li><li><span>↗</span> Qualification evidence described below</li></ul></section></div>
+
+            <aside className="ac-certificate-box ac-detail-evidence">
+              <span className="ac-modal-kicker">SUBMITTED QUALIFICATION</span>
               <strong>{selectedTeacher.certificateTitle || 'Qualification certificate uploaded'}</strong>
               <p>{selectedTeacher.certificateSummary || 'Academic credentials uploaded for administrator verification.'}</p>
-            </div>
+              <div className="ac-evidence-meta"><span>Document status</span><b>Ready for review</b></div><button type="button" className="ac-btn ac-btn-outline" onClick={() => showNotice('Document preview will open when certificate files are stored with teacher applications.')}>View submitted document ↗</button><small>Document preview is not connected yet.</small>
+            </aside></div>
 
             <div className="ac-modal-actions">
               <button
