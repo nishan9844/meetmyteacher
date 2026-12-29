@@ -7,6 +7,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ["student", "teacher", "admin"], default: "student" },
     status: { type: String, enum: ["active", "deactivated"], default: "active" },
+    teacherProfileDraft: { type: mongoose.Schema.Types.Mixed, default: null, select: false },
   },
   { timestamps: true },
 );

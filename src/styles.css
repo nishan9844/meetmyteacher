@@ -387,3 +387,9 @@
 
 @media(max-width:960px){.st-req-grid,.st-profile-grid{grid-template-columns:1fr}.st-booking-card{position:static}.st-results-layout{grid-template-columns:1fr}}
 @media(max-width:680px){.st-topbar-inner{padding:0 16px;gap:12px}.st-brand span:last-child{display:none}.st-nav{gap:16px}.st-nav button{font-size:12px}.st-account-name{display:none}.st-shell{padding:24px 16px 48px}.st-field-pair,.st-mode-grid,.st-tab-grid{grid-template-columns:1fr}.st-teacher-card{grid-template-columns:1fr}.st-teacher-card-aside{border-left:0;border-top:1px solid #eef1ec;padding-left:0;padding-top:14px;align-items:stretch}.st-profile-hero{flex-wrap:wrap}}
+.teacher-setup-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

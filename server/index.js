@@ -7,6 +7,7 @@ import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
 import sessionRequestRoutes from "./routes/sessionRequests.js";
 import teacherRoutes from "./routes/teachers.js";
+import materialRoutes from "./routes/materials.js";
 import { requireDatabase } from "./middleware/database.js";
 
 const app = express();
@@ -20,6 +21,7 @@ app.use(cookieParser());
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", requireDatabase, adminRoutes);
 app.use("/api/teachers", requireDatabase, teacherRoutes);
+app.use("/api/materials", requireDatabase, materialRoutes);
 app.use("/api/session-requests", requireDatabase, sessionRequestRoutes);
 
 app.get("/api/health", (_request, response) => {

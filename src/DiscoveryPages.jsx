@@ -823,7 +823,7 @@ export function TeacherProfilePage({
   onTabChange,
 }) {
   const activeTeacher = teacher || teacherProfiles[0];
-  const slots = activeTeacher.slots || teacherProfiles[0].slots;
+  const slots = activeTeacher.slots || [];
   const [slot, setSlot] = useState(slots[0]);
   const [mode, setMode] = useState(
     activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0],
@@ -836,7 +836,7 @@ export function TeacherProfilePage({
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
-    setSlot((activeTeacher.slots || teacherProfiles[0].slots)[0]);
+    setSlot((activeTeacher.slots || [])[0]);
     setMode(activeTeacher.modes.includes(needs.mode) ? needs.mode : activeTeacher.modes[0]);
     setMessage('');
     setSavedSuccess(false);
@@ -902,7 +902,7 @@ export function TeacherProfilePage({
               <div className="st-profile-identity">
                 <div className="st-teacher-name-row">
                   <h1>{activeTeacher.name}</h1>
-                  <span className="st-verified-pill">✓ Verified by admin</span>
+                  {activeTeacher.seedProfile && <span className="st-verified-pill">✓ Verified by admin</span>}
                 </div>
                 <p className="st-profile-sub">{activeTeacher.profileMeta || activeTeacher.detail}</p>
                 <div className="st-profile-rating">
@@ -923,7 +923,9 @@ export function TeacherProfilePage({
 
             <article className="st-card st-profile-card">
               <h2>About</h2>
+              {activeTeacher.headline && <h3>{activeTeacher.headline}</h3>}
               <p className="st-about-copy">{activeTeacher.about}</p>
+              {activeTeacher.qualification && <p className="st-about-copy">Qualification: {activeTeacher.qualification}</p>}
             </article>
 
             <article className="st-card st-profile-card">
@@ -946,6 +948,7 @@ export function TeacherProfilePage({
             <article className="st-card st-profile-card">
               <h2>Teaching expertise</h2>
               <div className="st-expertise-block">
+                {!!activeTeacher.otherSubjects?.length && <p>Also teaches {activeTeacher.otherSubjects.join(', ')}</p>}
                 <span className="st-expertise-label">Topics</span>
                 <div className="st-expertise-pills">
                   {(activeTeacher.allTopics || activeTeacher.topics).map(topic => (
@@ -981,7 +984,9 @@ export function TeacherProfilePage({
                       </span>
                       {resource.title}
                     </span>
-                    <span className="st-resource-badge">Available after booking</span>
+                    {activeTeacher.userId && resource.kind === 'doc'
+                      ? <a className="st-resource-badge" href={'/api/materials/' + resource._id + '/file'}>Download</a>
+                      : <span className="st-resource-badge">{activeTeacher.userId ? 'Open in Quizzes' : 'Sample material'}</span>}
                   </div>
                 ))}
               </div>
@@ -998,6 +1003,7 @@ export function TeacherProfilePage({
               <fieldset className="st-field st-fieldset">
                 <legend className="st-label">Choose a time</legend>
                 <div className="st-slot-list">
+                  {slots.length === 0 && <p>No session times are listed yet.</p>}
                   {slots.map(value => (
                     <label className={`st-slot-item ${slot === value ? 'selected' : ''}`} key={value}>
                       <input
@@ -1047,7 +1053,7 @@ export function TeacherProfilePage({
                 </div>
               </div>
 
-              <button type="submit" className="st-btn-primary st-booking-submit" disabled={submitting}>
+              <button type="submit" className="st-btn-primary st-booking-submit" disabled={submitting || !slot}>
                 {submitting ? 'Sending request…' : 'Send session request'}
               </button>
 
@@ -1143,50 +1149,67 @@ export function StudentSessionsTab({ user, onFindTeacher, onSignOut, onTabChange
   );
 }
 
-export function StudentQuizzesTab({ user, needs, onFindTeacher, onSignOut, onTabChange, onStartQuiz }) {
-  const quizzes = [
-    {
-      id: 'q1',
-      title: 'Height and Distance Practice Quiz',
-      topic: `${needs.level} · ${needs.topic}`,
-      questions: '10 questions · ~15 mins',
-      teacher: 'Prakash Thapa',
-      status: 'Available after booking',
-    },
-    {
-      id: 'q2',
-      title: 'Trigonometric Ratios Quick Check',
-      topic: `${needs.level} · ${needs.subject}`,
-      questions: '8 questions · ~10 mins',
-      teacher: 'Anita Gurung',
-      status: 'Available after booking',
-    },
-  ];
-
-  return (
-    <main className="st-page">
-      <StudentHeader user={user} activeTab="quizzes" onTabChange={onTabChange} onSignOut={onSignOut} />
-      <div className="st-shell">
-        <div className="st-results-header">
-          <h1>Quizzes</h1>
-          <button type="button" className="st-btn-secondary" onClick={onFindTeacher}>
-            Browse teachers
-          </button>
-        </div>
-        <div className="st-tab-grid">
-          {quizzes.map(quiz => (
-            <article className="st-card st-tab-card" key={quiz.id}>
-              <span className="st-resource-badge">{quiz.status}</span>
-              <h2>{quiz.title}</h2>
-              <p>{quiz.topic} · {quiz.questions}</p>
-              <small>Shared by {quiz.teacher}</small>
-              {onStartQuiz && <button type="button" className="st-btn-primary small" onClick={onStartQuiz}>Start practice quiz ↗</button>}
-            </article>
-          ))}
-        </div>
+export function StudentQuizzesTab({ user, onFindTeacher, onSignOut, onTabChange }) {
+  const [materials, setMaterials] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [answer, setAnswer] = useState('');
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/materials', { credentials: 'include', signal: controller.signal })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load learning materials.');
+        setMaterials(data.materials || []);
+      })
+      .catch(reason => { if (reason.name !== 'AbortError') setError(reason.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+  const start = quiz => { setSelected(quiz); setAnswer(''); setResult(null); setError(''); };
+  const submit = async event => {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/materials/' + selected._id + '/attempt', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not save your answer.');
+      setResult(data.correct);
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  };
+  return <main className="st-page">
+    <StudentHeader user={user} activeTab="quizzes" onTabChange={onTabChange} onSignOut={onSignOut}/>
+    <div className="st-shell">
+      <div className="st-results-header"><h1>Quizzes and resources</h1>
+        <button className="st-btn-secondary" onClick={onFindTeacher}>Browse teachers</button>
       </div>
-    </main>
-  );
+      {error && <p role="alert">{error}</p>}
+      {selected ? <section className="st-card st-tab-card">
+        <button className="back-link" onClick={() => setSelected(null)}>← All materials</button>
+        <h2>{selected.title}</h2><p>{selected.question}</p>
+        <form onSubmit={submit}>
+          <label className="st-field"><span className="st-label">Your answer</span>
+            <input required maxLength="500" value={answer} disabled={result !== null} onChange={event => setAnswer(event.target.value)}/>
+          </label>
+          {result === null && <button className="st-btn-primary" disabled={busy}>Submit answer</button>}
+        </form>
+        {result !== null && <p role="status">{result ? 'Correct! Your result was saved.' : 'Your answer was recorded. Try again to practice.'}</p>}
+        {result !== null && <button className="st-btn-secondary" onClick={() => start(selected)}>Try again</button>}
+      </section> : loading ? <p>Loading materials…</p> : materials.length === 0 ? <p>No teacher materials have been published yet.</p> :
+        <div className="st-tab-grid">{materials.map(item => <article className="st-card st-tab-card" key={item._id}>
+          <span className="st-resource-badge">{item.kind === 'quiz' ? 'Quiz' : 'Resource'}</span>
+          <h2>{item.title}</h2><p>{item.topic}</p><small>Shared by {item.teacherName}</small>
+          {item.kind === 'quiz' ? <button className="st-btn-primary small" onClick={() => start(item)}>Start quiz ↗</button> :
+            <a className="st-btn-primary small" href={'/api/materials/' + item._id + '/file'}>Download resource ↗</a>}
+        </article>)}</div>}
+    </div>
+  </main>;
 }
 
 export function StudentProgressTab({ user, needs, onFindTeacher, onSignOut, onTabChange }) {

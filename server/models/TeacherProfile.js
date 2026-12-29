@@ -15,6 +15,10 @@ const breakdownSchema = new mongoose.Schema({
 }, { _id: false });
 
 const teacherProfileSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", unique: true, sparse: true },
+  headline: { type: String, trim: true, maxlength: 100, default: "" },
+  qualification: { type: String, trim: true, maxlength: 160, default: "" },
+  otherSubjects: [{ type: String, trim: true, maxlength: 80 }],
   slug: { type: String, required: true, unique: true, trim: true, lowercase: true, maxlength: 80 },
   name: { type: String, required: true, trim: true, maxlength: 100 },
   firstName: { type: String, required: true, trim: true, maxlength: 60 },
