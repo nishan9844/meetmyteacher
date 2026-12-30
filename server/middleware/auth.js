@@ -21,6 +21,9 @@ export async function requireAuth(request, response, next) {
   if (user.status === "deactivated") {
     return response.status(403).json({ message: "This account has been deactivated." });
   }
+  if (!user.emailVerified) {
+    return response.status(403).json({ code: "EMAIL_NOT_VERIFIED", message: "Verify your email before you continue." });
+  }
   request.user = user;
   return next();
 }

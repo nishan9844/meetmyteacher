@@ -12,6 +12,24 @@ const userSchema = new mongoose.Schema(
     verificationReviewedAt: { type: Date, default: null },
     verificationReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     teacherProfileDraft: { type: mongoose.Schema.Types.Mixed, default: null, select: false },
+
+    // Email verification. New accounts are always created with emailVerified: false.
+    // The default is true so accounts created before this feature stay usable.
+    emailVerified: { type: Boolean, default: true },
+    otpHash: { type: String, default: null, select: false },
+    otpExpiresAt: { type: Date, default: null, select: false },
+    otpAttempts: { type: Number, default: 0, select: false },
+    otpLastSentAt: { type: Date, default: null, select: false },
+    otpRequestCount: { type: Number, default: 0, select: false },
+    otpRequestWindowAt: { type: Date, default: null, select: false },
+
+    // Password reset code (also stored hashed, never as plain text).
+    resetTokenHash: { type: String, default: null, select: false },
+    resetTokenExpiresAt: { type: Date, default: null, select: false },
+    resetAttempts: { type: Number, default: 0, select: false },
+    resetLastSentAt: { type: Date, default: null, select: false },
+    resetRequestCount: { type: Number, default: 0, select: false },
+    resetRequestWindowAt: { type: Date, default: null, select: false },
   },
   { timestamps: true },
 );

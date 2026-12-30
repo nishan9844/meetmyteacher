@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import AdminDashboard from './AdminDashboard.jsx';
 import TeacherDashboard from './TeacherDashboard.jsx';
 import SubjectPicker, { selectionProblem, toSubjectsPayload } from './SubjectPicker.jsx';
+import { VerifyEmailPage, ForgotPasswordPage, ResetPasswordPage } from './EmailAuthPages.jsx';
 import { StudentHomePage, QuizAttemptPage, QuizResultPage, PaymentCheckoutPage, PaymentReceiptPage } from './LearningFlowPages.jsx';
 import { AssessmentPassedPage, CertificatePage, NotificationsPage, RateSessionPage, SessionManagePage } from './StudentMorePages.jsx';
 import {
@@ -19,6 +20,9 @@ const API_URL = import.meta.env.VITE_API_URL || '';
 function pageFromPath(path) {
   if (path === '/signin') return 'signin';
   if (path === '/signup') return 'signup';
+  if (path === '/verify-email') return 'verifyEmail';
+  if (path === '/forgot-password') return 'forgotPassword';
+  if (path === '/reset-password') return 'resetPassword';
   if (path === '/admin/login') return 'adminSignin';
   if (path === '/dashboard') return 'dashboard';
   if (path === '/admin') return 'admin';
@@ -38,7 +42,7 @@ function pageFromPath(path) {
 }
 
 function pathForPage(page) {
-  return ({ signin: '/signin', signup: '/signup', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin', requirements: '/requirements', teachers: '/teachers', teacherProfile: '/teacher-profile', quizAttempt: '/quiz/attempt', quizResult: '/quiz/result', checkout: '/payment/checkout', receipt: '/payment/receipt', manageSession: '/sessions/manage', notifications: '/notifications', rateSession: '/sessions/rate', assessmentPassed: '/assessment/passed', certificate: '/certificate/verify' })[page] || '/';
+  return ({ signin: '/signin', signup: '/signup', verifyEmail: '/verify-email', forgotPassword: '/forgot-password', resetPassword: '/reset-password', adminSignin: '/admin/login', dashboard: '/dashboard', admin: '/admin', requirements: '/requirements', teachers: '/teachers', teacherProfile: '/teacher-profile', quizAttempt: '/quiz/attempt', quizResult: '/quiz/result', checkout: '/payment/checkout', receipt: '/payment/receipt', manageSession: '/sessions/manage', notifications: '/notifications', rateSession: '/sessions/rate', assessmentPassed: '/assessment/passed', certificate: '/certificate/verify' })[page] || '/';
 }
 
 const protectedPages = ['dashboard', 'admin', 'requirements', 'teachers', 'teacherProfile', 'quizAttempt', 'quizResult', 'checkout', 'receipt', 'manageSession', 'notifications', 'rateSession', 'assessmentPassed', 'certificate'];
@@ -64,6 +68,9 @@ export default function App() {
   const [quizScore, setQuizScore] = useState(null);
   const [quizAnswers, setQuizAnswers] = useState({});
   const [selectedSession, setSelectedSession] = useState(null);
+  const [pendingEmail, setPendingEmail] = useState(() => sessionStorage.getItem('mmt_pending_email') || '');
+  const [pendingRole, setPendingRole] = useState(() => sessionStorage.getItem('mmt_pending_role') || 'student');
+  const [pendingRetryAt, setPendingRetryAt] = useState(() => Number(sessionStorage.getItem('mmt_pending_retry') || 0));
 
   const go = (next, mode = 'student', replace = false) => {
     setMessage('');
@@ -74,6 +81,21 @@ export default function App() {
       window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Keeps the email while the user verifies it or resets the password, even after a page refresh.
+  const rememberEmail = (email, role, retrySeconds = 0) => {
+    setPendingEmail(email);
+    setPendingRole(role);
+    sessionStorage.setItem('mmt_pending_email', email);
+    sessionStorage.setItem('mmt_pending_role', role);
+    const at = retrySeconds > 0 ? Date.now() + retrySeconds * 1000 : 0;
+    setPendingRetryAt(at);
+    sessionStorage.setItem('mmt_pending_retry', String(at));
+  };
+  const startVerification = (email, role, retrySeconds = 60) => {
+    rememberEmail(email, role, retrySeconds);
+    go('verifyEmail', role, true);
   };
 
   useEffect(() => {
@@ -143,8 +165,21 @@ export default function App() {
     }
   };
 
+  if (page === 'verifyEmail') {
+    return <VerifyEmailPage email={pendingEmail} role={pendingRole} retryAt={pendingRetryAt} go={go} onVerified={(email, role) => go('signin', role, true)} onResend={seconds => {
+      const at = Date.now() + seconds * 1000;
+      setPendingRetryAt(at);
+      sessionStorage.setItem('mmt_pending_retry', String(at));
+    }} />;
+  }
+  if (page === 'forgotPassword') {
+    return <ForgotPasswordPage mode={authMode} go={go} defaultEmail={pendingEmail} onCodeSent={email => { rememberEmail(email, authMode, 0); go('resetPassword', authMode, true); }} />;
+  }
+  if (page === 'resetPassword') {
+    return <ResetPasswordPage email={pendingEmail} mode={authMode} go={go} onDone={() => go('signin', authMode, true)} />;
+  }
   if (page === 'signin' || page === 'signup' || page === 'adminSignin') {
-    return <AuthPage page={page} mode={authMode} setMode={setAuthMode} go={go} message={message} setMessage={setMessage} onAuthenticated={user => { setCurrentUser(user); go(user.role === 'admin' ? 'admin' : 'dashboard'); }} />;
+    return <AuthPage page={page} mode={authMode} setMode={setAuthMode} go={go} message={message} setMessage={setMessage} onAuthenticated={user => { setCurrentUser(user); go(user.role === 'admin' ? 'admin' : 'dashboard'); }} onNeedsVerification={startVerification} />;
   }
   if (page === 'admin') {
     if (checkingSession || !currentUser) return <main className="dashboard-loading" aria-live="polite">Opening the admin dashboard…</main>;
@@ -203,12 +238,13 @@ function Landing({ go }) {
 }
 function MatchBar({ label, score, width }) { return <div className="match-bar"><div><span>{label}</span><b>{score}</b></div><div className="bar-track"><i style={{ width }}/></div></div>; }
 
-function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticated }) {
+function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticated, onNeedsVerification }) {
   const signup = page === 'signup';
   const adminPortal = page === 'adminSignin';
   const [submitting, setSubmitting] = useState(false);
   const [subjects, setSubjects] = useState([]);
   const [subjectsTaught, setSubjectsTaught] = useState([]);
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
 
   // Load the subject list when the teacher sign-up form is open.
   useEffect(() => {
@@ -262,7 +298,16 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
         body: JSON.stringify(payload),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Could not authenticate. Please try again.');
+      if (!response.ok) {
+        // Password was correct but the email is not verified yet. Offer the verify page.
+        if (!signup && data.code === 'EMAIL_NOT_VERIFIED') setUnverifiedEmail(String(payload.email || '').trim().toLowerCase());
+        throw new Error(data.message || 'Could not authenticate. Please try again.');
+      }
+      // New accounts must verify the email before any session is created.
+      if (data.requiresVerification) {
+        onNeedsVerification(data.email, mode, data.retryAfter || 60);
+        return;
+      }
       onAuthenticated(data.user);
     } catch (error) {
       setMessage(error instanceof TypeError ? 'Could not reach the server. Start the API and try again.' : error.message);
@@ -285,10 +330,11 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
         <label className="auth-field"><span>Contact number</span><input name="phone" required type="tel" maxLength="30" placeholder="+977 98XXXXXXXX"/></label>
         <label className="auth-field"><span>Short biography</span><textarea name="about" required maxLength="1200" rows="3" placeholder="What and how do you teach?"></textarea></label>
       </>}
-      {!signup && <div className="auth-options"><label className="remember"><input name="remember" type="checkbox" defaultChecked/> <span>Keep me signed in</span></label><button type="button" className="forgot" onClick={() => setMessage('Password reset is not configured yet. Contact platform support for help.')}>Forgot password?</button></div>}
+      {!signup && <div className="auth-options"><label className="remember"><input name="remember" type="checkbox" defaultChecked/> <span>Keep me signed in</span></label><button type="button" className="forgot" onClick={() => go('forgotPassword', mode)}>Forgot password?</button></div>}
       {signup && <label className="remember terms"><input required type="checkbox"/> <span>I agree to the <a href="#terms" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Terms of Service</a> and <a href="#privacy" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Privacy Policy</a>.</span></label>}
       <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Please wait…' : signup ? 'Create account' : adminPortal ? 'Sign in to admin' : 'Sign in'} <span>↗</span></button>
       {message && <div className="auth-message" role="status">{message}</div>}
+      {unverifiedEmail && <button type="button" className="auth-link-btn" onClick={() => onNeedsVerification(unverifiedEmail, mode, 0)}>Verify email / send a new code</button>}
     </form>{!adminPortal && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><button className="google-button" type="button" onClick={() => setMessage('Google sign-in is not configured yet.')}><span className="google-g">G</span> Continue with Google</button></>}<div className="auth-help">Having trouble {signup ? 'creating an account' : 'signing in'}? Contact your school coordinator or <a href="mailto:hello@meetmyteacher.com">platform support</a>.</div></div><footer className="auth-footer"><span>© 2026 Meet My Teacher</span><span><i/> Your details stay yours.</span></footer></section></main>;
 }
 
