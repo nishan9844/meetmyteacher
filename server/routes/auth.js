@@ -5,6 +5,7 @@ import User from "../models/User.js";
 import TeacherProfile from "../models/TeacherProfile.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireDatabase } from "../middleware/database.js";
+import { readSubjectsTaught } from "../utils/teacherSelection.js";
 
 const router = Router();
 const sessionCookie = "meetmyteacher_session";
@@ -45,15 +46,12 @@ function parseList(value, maxItems, maxLength) {
   return items;
 }
 
-function teacherRegistration(body) {
+async function teacherRegistration(body) {
   const qualification = typeof body.qualification === "string" ? body.qualification.trim() : "";
   const about = typeof body.about === "string" ? body.about.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const yearsExperience = Number(body.yearsExperience);
   const rate = Number(body.rate);
-  const subjects = parseList(body.subjects, 10, 80);
-  const topics = parseList(body.topics, 30, 80);
-  const levels = parseList(body.levels, 20, 40);
 
   if (!qualification || qualification.length > 160) return { message: "Enter your highest qualification (1 to 160 characters)." };
   if (!Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 60) {
@@ -64,10 +62,25 @@ function teacherRegistration(body) {
   if (body.rate === "" || body.rate == null || !Number.isFinite(rate) || rate < 0 || rate > 100000) {
     return { message: "Session fee must be a number from 0 to 100000." };
   }
-  if (!subjects || !topics || !levels) {
-    return { message: "Add at least one subject, topic and education level. Use commas to separate items." };
+
+  // New forms send the selected subject, topic and level IDs. Old text lists still work.
+  let selection;
+  if (body.subjectsTaught !== undefined) {
+    selection = await readSubjectsTaught(body.subjectsTaught);
+    if (selection.message) return selection;
+  } else {
+    const subjects = parseList(body.subjects, 10, 80);
+    const topics = parseList(body.topics, 30, 80);
+    const levels = parseList(body.levels, 20, 40);
+    if (!subjects || !topics || !levels) {
+      return { message: "Add at least one subject, topic and education level. Use commas to separate items." };
+    }
+    selection = {
+      subjectsTaught: [], subject: subjects[0], otherSubjects: subjects.slice(1), topics, levels,
+    };
   }
-  return { qualification, about, phone, yearsExperience, rate, subjects, topics, levels };
+
+  return { qualification, about, phone, yearsExperience, rate, ...selection };
 }
 
 router.post("/signup", requireDatabase, async (request, response) => {
@@ -92,7 +105,7 @@ router.post("/signup", requireDatabase, async (request, response) => {
 
     let profileInput = null;
     if (role === "teacher") {
-      profileInput = teacherRegistration(body);
+      profileInput = await teacherRegistration(body);
       if (profileInput.message) return response.status(400).json({ message: profileInput.message });
     }
 
@@ -112,7 +125,7 @@ router.post("/signup", requireDatabase, async (request, response) => {
 
     if (profileInput) {
       const nameParts = normalizedName.split(/\s+/);
-      const { qualification, about, yearsExperience, rate, subjects, topics, levels } = profileInput;
+      const { qualification, about, yearsExperience, rate, subject, otherSubjects, topics, levels, subjectsTaught } = profileInput;
       try {
         await TeacherProfile.create({
           userId: user._id,
@@ -121,10 +134,11 @@ router.post("/signup", requireDatabase, async (request, response) => {
           firstName: nameParts[0],
           initials: nameParts.map(part => part[0]).join("").slice(0, 2).toUpperCase(),
           avatarTone: "mint",
-          headline: `${subjects[0]} teacher`.slice(0, 100),
+          headline: `${subject} teacher`.slice(0, 100),
           qualification,
-          subject: subjects[0],
-          otherSubjects: subjects.slice(1),
+          subject,
+          otherSubjects,
+          subjectsTaught,
           topics,
           allTopics: topics,
           levels,
@@ -132,8 +146,8 @@ router.post("/signup", requireDatabase, async (request, response) => {
           rate,
           about,
           detail: `${levels[0]} · ${yearsExperience} years experience`.slice(0, 140),
-          profileMeta: `${subjects[0]} teacher · ${yearsExperience} years · ${levels.join(", ")}`.slice(0, 160),
-          whyMatch: `Teaches ${subjects[0]} at ${levels.join(", ")}.`.slice(0, 300),
+          profileMeta: `${subject} teacher · ${yearsExperience} years · ${levels.join(", ")}`.slice(0, 160),
+          whyMatch: `Teaches ${subject} at ${levels.join(", ")}.`.slice(0, 300),
           availability: "No times listed",
           hasFreeSlot: false,
           slots: [],
@@ -163,8 +177,11 @@ router.post("/signup", requireDatabase, async (request, response) => {
 
 router.post("/signin", requireDatabase, async (request, response) => {
   try {
-    const { email, password, remember, adminPortal } = request.body ?? {};
+    const { email, password, remember, adminPortal, role } = request.body ?? {};
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (role != null && !["student", "teacher"].includes(role)) {
+      return response.status(400).json({ message: "Choose Student or Teacher to sign in." });
+    }
     const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
     const validPassword = user && typeof password === "string" && await bcrypt.compare(password, user.passwordHash);
 
@@ -173,6 +190,11 @@ router.post("/signin", requireDatabase, async (request, response) => {
     }
     if (user.status === "deactivated") {
       return response.status(403).json({ message: "This account has been deactivated. Contact platform support." });
+    }
+    // The chosen switch (Student or Teacher) must match the account role.
+    if (role && ["student", "teacher"].includes(user.role) && user.role !== role) {
+      const accountLabel = user.role === "teacher" ? "Teacher" : "Student";
+      return response.status(403).json({ message: `This is a ${accountLabel} account. Choose ${accountLabel} and sign in again.` });
     }
     if (adminPortal === true && user.role !== "admin") {
       return response.status(403).json({ message: "This account does not have administrator access." });

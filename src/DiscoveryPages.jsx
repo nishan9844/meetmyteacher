@@ -14,15 +14,6 @@ const TIME_OPTIONS = [
   { value: '20:00', label: '8:00 PM', short: '8 PM' },
 ];
 
-const SUBJECT_TOPICS = {
-  Mathematics: ['Trigonometry', 'Algebra', 'Coordinate geometry', 'Mensuration', 'Sets and functions', 'Calculus', 'Statistics'],
-  Science: ['Optics', 'Mechanics', 'Chemical equations', 'Electricity', 'Human biology'],
-  Physics: ['Optics', 'Mechanics', 'Waves', 'Thermodynamics'],
-  Chemistry: ['Chemical equations', 'Acids and bases', 'Organic chemistry'],
-  'Computer Science': ['C Programming', 'DBMS', 'Data structures', 'Web basics'],
-  English: ['Essay writing', 'Grammar', 'Reading comprehension'],
-};
-
 function makeTeacher({ id, name, subject, topics, levels, years, rate, rating, reviews, score, days, tone, modes = ['Online'], about, resources }) {
   const firstName = name.split(' ')[0];
   const initials = name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase();
@@ -359,15 +350,63 @@ export function LearningRequirementPage({
   onSignOut,
   onTabChange,
 }) {
+  const [subjects, setSubjects] = useState([]);
+  const [subjectsError, setSubjectsError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Load the subjects and topics saved in MongoDB.
+  useEffect(() => {
+    let active = true;
+    fetch('/api/subjects', { credentials: 'include' })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load subjects.');
+        return data.subjects || [];
+      })
+      .then(list => {
+        if (!active) return;
+        setSubjects(list);
+        if (!list.length) return;
+        // Keep the chosen subject and topic if they still exist. Otherwise choose the first ones.
+        const subject = list.find(item => item._id === needs.subjectId)
+          || list.find(item => item.name.toLowerCase() === String(needs.subject).toLowerCase())
+          || list[0];
+        const topic = subject.topics.find(item => item.name.toLowerCase() === String(needs.topic).toLowerCase())
+          || subject.topics[0];
+        setNeeds(previous => ({
+          ...previous,
+          subjectId: subject._id,
+          subject: subject.name,
+          topicId: topic ? topic._id : '',
+          topic: topic ? topic.name : '',
+        }));
+      })
+      .catch(reason => {
+        if (active) setSubjectsError(reason instanceof TypeError ? 'Could not reach the server to load subjects.' : reason.message);
+      });
+    return () => { active = false; };
+  }, []);
+
   const update = (key, value) => setNeeds(previous => ({ ...previous, [key]: value }));
 
-  const handleSubjectChange = value => {
-    const nextTopics = SUBJECT_TOPICS[value] || ['General'];
+  const handleSubjectChange = subjectId => {
+    const subject = subjects.find(item => item._id === subjectId);
+    if (!subject) return;
+    const topic = subject.topics[0];
     setNeeds(previous => ({
       ...previous,
-      subject: value,
-      topic: nextTopics.includes(previous.topic) ? previous.topic : nextTopics[0],
+      subjectId: subject._id,
+      subject: subject.name,
+      topicId: topic ? topic._id : '',
+      topic: topic ? topic.name : '',
     }));
+  };
+
+  const handleTopicChange = topicId => {
+    const subject = subjects.find(item => item._id === needs.subjectId);
+    const topic = (subject?.topics || []).find(item => item._id === topicId);
+    setNeeds(previous => ({ ...previous, topicId, topic: topic ? topic.name : '' }));
   };
 
   const toggleDay = day => {
@@ -379,11 +418,45 @@ export function LearningRequirementPage({
     );
   };
 
-  const topicChoices = SUBJECT_TOPICS[needs.subject] || SUBJECT_TOPICS.Mathematics;
+  const currentSubject = subjects.find(item => item._id === needs.subjectId);
+  const topicChoices = currentSubject ? currentSubject.topics : [];
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault();
-    onContinue();
+    setSaveError('');
+    if (!needs.subjectId || !needs.topicId) {
+      setSaveError('Choose a subject and a topic.');
+      return;
+    }
+    if (!needs.days.length) {
+      setSaveError('Choose at least one day you are free.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch('/api/requirements', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          level: needs.level,
+          subjectId: needs.subjectId,
+          topicId: needs.topicId,
+          goal: needs.goal,
+          mode: needs.mode,
+          days: needs.days,
+          startTime: needs.startTime,
+          endTime: needs.endTime,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not save your requirement.');
+      onContinue(data.requirement);
+    } catch (reason) {
+      setSaveError(reason instanceof TypeError ? 'Could not reach the server. Please try again.' : reason.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -413,21 +486,24 @@ export function LearningRequirementPage({
               </div>
             </div>
 
+            {subjectsError && <p className="st-save-error" role="alert">{subjectsError}</p>}
             <div className="st-field-pair">
               <label className="st-field">
                 <span className="st-label">Subject</span>
-                <select value={needs.subject} onChange={event => handleSubjectChange(event.target.value)}>
-                  {Object.keys(SUBJECT_TOPICS).map(subject => (
-                    <option key={subject} value={subject}>{subject}</option>
+                <select value={needs.subjectId || ''} disabled={!subjects.length} onChange={event => handleSubjectChange(event.target.value)}>
+                  {!subjects.length && <option value="">Loading subjects…</option>}
+                  {subjects.map(subject => (
+                    <option key={subject._id} value={subject._id}>{subject.name}</option>
                   ))}
                 </select>
               </label>
 
               <label className="st-field">
                 <span className="st-label">Specific topic</span>
-                <select value={needs.topic} onChange={event => update('topic', event.target.value)}>
+                <select value={needs.topicId || ''} disabled={!topicChoices.length} onChange={event => handleTopicChange(event.target.value)}>
+                  {!topicChoices.length && <option value="">Choose a subject first</option>}
                   {topicChoices.map(topic => (
-                    <option key={topic} value={topic}>{topic}</option>
+                    <option key={topic._id} value={topic._id}>{topic.name}</option>
                   ))}
                 </select>
               </label>
@@ -506,8 +582,11 @@ export function LearningRequirementPage({
               </div>
             </fieldset>
 
+            {saveError && <p className="st-save-error" role="alert">{saveError}</p>}
             <div className="st-req-actions">
-              <button type="submit" className="st-btn-primary">Find matching teachers</button>
+              <button type="submit" className="st-btn-primary" disabled={saving || !needs.subjectId || !needs.topicId}>
+                {saving ? 'Saving…' : 'Find matching teachers'}
+              </button>
               <button type="button" className="st-btn-secondary" onClick={onCancel}>Cancel</button>
             </div>
           </form>

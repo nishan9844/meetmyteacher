@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import { LearningMaterial } from "../models/LearningMaterial.js";
 import { teacherProfileSeeds } from "../data/teacherProfiles.js";
 import { requireAuth } from "../middleware/auth.js";
+import { readSubjectsTaught } from "../utils/teacherSelection.js";
 
 const router = Router();
 let seedPromise;
@@ -40,6 +41,10 @@ router.get("/me", requireAuth, teacherAccount, async (request, response) => {
     topics: (profile.allTopics || []).join(", "), levels: (profile.levels || []).join(", "),
     experience: String(profile.yearsExperience), qualification: profile.qualification || "",
     about: profile.about || "", rate: String(profile.rate), slots: (profile.slots || []).join(", "),
+    // Send the saved subject, topic and level IDs back for the subject picker.
+    subjectsTaught: (profile.subjectsTaught || []).map(item => ({
+      subjectId: String(item.subject), topicIds: (item.topics || []).map(String), levels: item.levels || [],
+    })),
   } : null;
   return response.json({ form: user?.teacherProfileDraft || published || emptyProfile, published: Boolean(profile) });
 });
@@ -49,20 +54,34 @@ router.put("/me/draft", requireAuth, teacherAccount, async (request, response) =
   if (Object.values(form).some(value => value.length > 2000)) {
     return response.status(400).json({ message: "A profile field is too long." });
   }
-  await User.updateOne({ _id: request.user.id }, { $set: { teacherProfileDraft: form } });
+  const draft = { ...form, subjectsTaught: Array.isArray(request.body?.subjectsTaught) ? request.body.subjectsTaught : [] };
+  await User.updateOne({ _id: request.user.id }, { $set: { teacherProfileDraft: draft } });
   return response.json({ form });
 });
 
 router.put("/me", requireAuth, teacherAccount, async (request, response) => {
   const form = profileForm(request.body);
-  const subjects = splitList(form.subjects);
-  const topics = splitList(form.topics);
-  const levels = splitList(form.levels);
   const slots = splitList(form.slots);
   const years = Number(form.experience);
   const rate = Number(form.rate);
-  if (!form.headline || form.headline.length > 100 || !subjects.length || subjects.some(s => s.length > 80) ||
-      !topics.length || topics.some(s => s.length > 80) || !levels.length || levels.some(s => s.length > 40) ||
+
+  // New forms send subjectsTaught (IDs). Old comma-separated text fields still work.
+  let selection;
+  if (request.body?.subjectsTaught !== undefined) {
+    selection = await readSubjectsTaught(request.body.subjectsTaught);
+    if (selection.message) return response.status(400).json({ message: selection.message });
+  } else {
+    const subjects = splitList(form.subjects);
+    const topics = splitList(form.topics);
+    const levels = splitList(form.levels);
+    if (!subjects.length || subjects.some(s => s.length > 80) || !topics.length || topics.some(s => s.length > 80) ||
+        !levels.length || levels.some(s => s.length > 40)) {
+      return response.status(400).json({ message: "Select at least one subject, topic and teaching level." });
+    }
+    selection = { subjectsTaught: [], subject: subjects[0], otherSubjects: subjects.slice(1), topics, levels };
+  }
+
+  if (!form.headline || form.headline.length > 100 ||
       !form.experience || !Number.isInteger(years) || years < 0 || years > 60 ||
       !form.rate || !Number.isFinite(rate) || rate < 0 || rate > 100000 ||
       !form.qualification || form.qualification.length > 160 || !form.about || form.about.length > 1200 ||
@@ -70,13 +89,13 @@ router.put("/me", requireAuth, teacherAccount, async (request, response) => {
     return response.status(400).json({ message: "Complete the profile fields with valid values before publishing." });
   }
   const name = request.user.name;
-  const subject = subjects[0];
+  const { subject, otherSubjects, topics, levels, subjectsTaught } = selection;
   const profile = await TeacherProfile.findOneAndUpdate(
     { userId: request.user.id },
     { $set: {
       slug: `teacher-${request.user.id}`, name, firstName: name.split(/\s+/)[0],
       initials: name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase(),
-      headline: form.headline, qualification: form.qualification, subject, otherSubjects: subjects.slice(1),
+      headline: form.headline, qualification: form.qualification, subject, otherSubjects, subjectsTaught,
       topics, allTopics: topics, levels, yearsExperience: years, rate, about: form.about, slots,
       detail: `${levels[0]} · ${years} years experience`,
       profileMeta: `${subject} teacher · ${years} years · ${levels.join(", ")}`.slice(0, 160),

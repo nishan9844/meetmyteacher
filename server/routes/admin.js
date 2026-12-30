@@ -8,6 +8,7 @@ import Subject from "../models/Subject.js";
 import PlatformSetting from "../models/PlatformSetting.js";
 import Transaction from "../models/Transaction.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
+import { seedSubjects } from "../utils/seedSubjects.js";
 
 const router = Router();
 let seedPromise = null;
@@ -16,43 +17,12 @@ async function ensureSeedData() {
   if (seedPromise) return seedPromise;
 
   seedPromise = (async () => {
-    const [subjectCount, settingExists, transactionCount] = await Promise.all([
-      Subject.countDocuments(),
+    const [settingExists, transactionCount] = await Promise.all([
       PlatformSetting.exists({ key: "default" }),
       Transaction.countDocuments(),
     ]);
 
-    const tasks = [];
-
-    if (subjectCount === 0) {
-      tasks.push(
-        Subject.insertMany([
-          {
-            name: "Mathematics",
-            topics: [
-              { name: "Trigonometry", highlighted: true },
-              { name: "Algebra", highlighted: false },
-              { name: "Coordinate geometry", highlighted: false },
-            ],
-          },
-          {
-            name: "Science",
-            topics: [
-              { name: "Optics", highlighted: false },
-              { name: "Mechanics", highlighted: false },
-              { name: "Chemical equations", highlighted: false },
-            ],
-          },
-          {
-            name: "Computer Science",
-            topics: [
-              { name: "C Programming", highlighted: false },
-              { name: "DBMS", highlighted: false },
-            ],
-          },
-        ]),
-      );
-    }
+    const tasks = [seedSubjects()];
 
     if (!settingExists) {
       tasks.push(PlatformSetting.create({ key: "default", commissionRate: 10 }));
@@ -303,6 +273,62 @@ router.post("/subjects", requireAuth, requireAdmin, async (request, response) =>
   }
 });
 
+// Edit a subject name, or turn a subject on/off. Inactive subjects are hidden from the forms.
+router.patch("/subjects/:id", requireAuth, requireAdmin, async (request, response) => {
+  const body = request.body ?? {};
+  if (body.name !== undefined && (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 80)) {
+    return response.status(400).json({ message: "Enter a subject name of 1 to 80 characters." });
+  }
+  if (body.active !== undefined && typeof body.active !== "boolean") {
+    return response.status(400).json({ message: "Active status must be true or false." });
+  }
+
+  try {
+    const subject = await Subject.findById(request.params.id);
+    if (!subject) return response.status(404).json({ message: "Subject not found." });
+
+    if (typeof body.name === "string") {
+      const newName = body.name.trim();
+      const duplicate = await Subject.findOne({
+        _id: { $ne: subject._id },
+        name: new RegExp(`^${newName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+      });
+      if (duplicate) {
+        return response.status(409).json({ message: `${duplicate.name} already exists.` });
+      }
+      subject.name = newName;
+    }
+    if (typeof body.active === "boolean") {
+      subject.active = body.active;
+    }
+
+    await subject.save();
+    return response.json({ subject });
+  } catch (error) {
+    console.error("Edit subject failed:", error.message);
+    return response.status(400).json({ message: "Could not update subject." });
+  }
+});
+
+// Delete a subject only when no teacher profile uses it. Otherwise the admin can deactivate it.
+router.delete("/subjects/:id", requireAuth, requireAdmin, async (request, response) => {
+  try {
+    const subject = await Subject.findById(request.params.id);
+    if (!subject) return response.status(404).json({ message: "Subject not found." });
+
+    const usedByTeacher = await TeacherProfile.exists({ "subjectsTaught.subject": subject._id });
+    if (usedByTeacher) {
+      return response.status(409).json({ message: "Teachers use this subject. Deactivate it instead of deleting it." });
+    }
+
+    await subject.deleteOne();
+    return response.json({ subjectId: subject._id });
+  } catch (error) {
+    console.error("Delete subject failed:", error.message);
+    return response.status(400).json({ message: "Could not delete subject." });
+  }
+});
+
 router.post("/subjects/:id/topics", requireAuth, requireAdmin, async (request, response) => {
   const rawTopic = typeof request.body?.name === "string" ? request.body.name.trim() : "";
   if (!rawTopic || rawTopic.length > 80) {
@@ -327,17 +353,38 @@ router.post("/subjects/:id/topics", requireAuth, requireAdmin, async (request, r
   }
 });
 
+// Rename a topic and/or change its highlight. With no name or highlighted value, it toggles the highlight.
 router.patch("/subjects/:id/topics/:topicId", requireAuth, requireAdmin, async (request, response) => {
+  const body = request.body ?? {};
+  const hasName = typeof body.name === "string";
+  const hasHighlight = typeof body.highlighted === "boolean";
+  if (hasName && (!body.name.trim() || body.name.trim().length > 80)) {
+    return response.status(400).json({ message: "Enter a topic name of 1 to 80 characters." });
+  }
+
   try {
     const subject = await Subject.findById(request.params.id);
     if (!subject) return response.status(404).json({ message: "Subject not found." });
     const topic = subject.topics.id(request.params.topicId);
     if (!topic) return response.status(404).json({ message: "Topic not found." });
-    topic.highlighted = !topic.highlighted;
+
+    if (hasName) {
+      const newName = body.name.trim();
+      const duplicate = subject.topics.some(item =>
+        String(item._id) !== String(topic._id) && item.name.toLowerCase() === newName.toLowerCase());
+      if (duplicate) return response.status(409).json({ message: "Topic already exists under this subject." });
+      topic.name = newName;
+    }
+    if (hasHighlight) {
+      topic.highlighted = body.highlighted;
+    } else if (!hasName) {
+      topic.highlighted = !topic.highlighted;
+    }
+
     await subject.save();
     return response.json({ subject });
   } catch (error) {
-    console.error("Toggle topic failed:", error.message);
+    console.error("Update topic failed:", error.message);
     return response.status(400).json({ message: "Could not update topic." });
   }
 });

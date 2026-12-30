@@ -393,3 +393,34 @@
   margin: 0;
   min-width: 0;
 }
+
+/* Subject picker: used in the teacher sign-up form and the teacher profile form */
+.subject-picker{display:grid;gap:10px;margin-top:4px}
+.subject-picker-empty{margin:0;color:#7b8981;font-size:11px;line-height:1.5}
+.subject-picker-card{border:1px solid #d9e3db;border-radius:8px;padding:12px;background:#fbfcfb;display:grid;gap:10px}
+.subject-picker-head{display:flex;align-items:flex-end;gap:8px;justify-content:space-between}
+.subject-picker-head label{flex:1;margin:0;display:grid;gap:5px;font-size:11px;font-weight:700;color:#425751}
+.subject-picker select{width:100%;box-sizing:border-box;border:1px solid #d8e1d9;border-radius:7px;padding:9px 10px;background:#fff;color:#324744;font:12px Arial,sans-serif;outline-color:#4b907e}
+.subject-picker-remove,.subject-picker-add{border:1px solid #d9e2da;border-radius:7px;background:#fff;color:#3d6a60;font-size:11px;font-weight:700;padding:8px 12px;cursor:pointer}
+.subject-picker-remove:hover,.subject-picker-add:hover{background:#f2f7f3}
+.subject-picker-add{justify-self:start}
+.subject-picker-remove:disabled,.subject-picker-add:disabled{opacity:.5;cursor:not-allowed}
+.subject-picker-group{display:grid;gap:6px}
+.subject-picker-label{font-size:11px;font-weight:700;color:#425751}
+.subject-picker-options{display:flex;flex-wrap:wrap;gap:6px}
+.subject-picker-options label{display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 10px;border:1px solid #d9e0da;border-radius:999px;background:#fff;color:#44554f;font-size:11.5px;font-weight:500;cursor:pointer}
+.subject-picker-options label.checked{border-color:#217869;background:#e8f3ee;color:#1d695b;font-weight:700}
+.subject-picker-options input{width:auto;margin:0;padding:0;accent-color:#217869}
+.teacher-setup-subjects{margin:13px 0}
+
+/* Student requirement form save message */
+.st-save-error{margin:0 0 12px;padding:9px 12px;border-radius:7px;background:#fdf0ec;border:1px solid #f2cfc4;color:#9a4a34;font-size:11px;line-height:1.5}
+
+/* Admin subject and topic controls */
+.ac-subject-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ac-subject-title-row h3{margin:0}
+.ac-subject-inactive{font-size:10px;font-weight:700;color:#93601f;background:#fdf1df;border:1px solid #f2dbb4;border-radius:999px;padding:2px 8px}
+.ac-subject-actions{display:flex;gap:6px;margin-left:auto}
+.ac-subject-actions button{border:1px solid #d5dcd7;border-radius:6px;background:#fff;color:#31474a;font-size:10.5px;font-weight:600;padding:4px 9px;cursor:pointer}
+.ac-subject-actions button:hover{background:#f5f8f5}
+.ac-edit-row{margin-top:4px}

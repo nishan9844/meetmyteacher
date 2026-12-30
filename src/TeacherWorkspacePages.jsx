@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import SubjectPicker, { selectionProblem, toSubjectsPayload } from './SubjectPicker.jsx';
 
 function TeacherWorkspaceShell({ user, title, eyebrow, onBack, onSignOut, children }) {
   return <main className="teacher-dashboard"><header className="teacher-topbar"><a className="brand" href="/dashboard"><span className="brand-mark">m</span><span>Meet My Teacher<span className="brand-dot">.</span></span></a><nav aria-label="Teacher workspace navigation"><button onClick={onBack}>Dashboard</button><button className="active">{title}</button></nav><div className="teacher-account"><span className="teacher-account-avatar">{user.name.slice(0,1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header><div className="teacher-dashboard-shell teacher-subpage"><button className="back-link" onClick={onBack}>← Back to dashboard</button><div className="teacher-subpage-heading"><span className="teacher-section-kicker">{eyebrow}</span><h1>{title}</h1></div>{children}</div></main>;
 }
 
 export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
-  const blank = { headline: '', subjects: '', topics: '', levels: '', experience: '', qualification: '', about: '', rate: '', slots: '' };
+  const blank = { headline: '', experience: '', qualification: '', about: '', rate: '', slots: '' };
   const [form, setForm] = useState(blank);
+  const [subjects, setSubjects] = useState([]);
+  const [subjectsTaught, setSubjectsTaught] = useState([]);
   const [published, setPublished] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -20,12 +23,24 @@ export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || 'Could not load your profile.');
         setForm({ ...blank, ...data.form });
+        setSubjectsTaught(Array.isArray(data.form.subjectsTaught) ? data.form.subjectsTaught : []);
         setPublished(data.published);
       })
       .catch(reason => {
         if (reason.name !== 'AbortError') setError(reason instanceof TypeError ? 'Could not reach the server. Please reload and try again.' : reason.message);
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    // Load the subject list for the picker.
+    fetch('/api/subjects', { credentials: 'include', signal: controller.signal })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load subjects.');
+        return data.subjects || [];
+      })
+      .then(list => { if (!controller.signal.aborted) setSubjects(list); })
+      .catch(reason => {
+        if (reason.name !== 'AbortError') setError(reason instanceof TypeError ? 'Could not reach the server. Please reload and try again.' : reason.message);
+      });
     return () => controller.abort();
   }, [user.id]);
 
@@ -35,13 +50,18 @@ export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
     setError('');
   };
   const save = async draft => {
-    setBusy(true);
     setError('');
     setNotice('');
+    if (!draft) {
+      const problem = selectionProblem(subjectsTaught);
+      if (problem) { setError(problem); return; }
+    }
+    setBusy(true);
     try {
+      const payload = { ...form, subjectsTaught: toSubjectsPayload(subjectsTaught) };
       const response = await fetch('/api/teachers/me' + (draft ? '/draft' : ''), {
         method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not save your profile.');
@@ -51,8 +71,10 @@ export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
       setError(reason instanceof TypeError ? 'Could not reach the server. Please try again.' : reason.message);
     } finally { setBusy(false); }
   };
-  const complete = Object.entries(form).filter(([key, value]) => key !== 'slots' && value.trim()).length;
-  const percent = Math.round(complete / 8 * 100);
+  const profileFields = ['headline', 'experience', 'qualification', 'rate', 'about'];
+  const filledFields = profileFields.filter(key => String(form[key] || '').trim()).length;
+  const subjectsReady = subjectsTaught.length > 0 && !selectionProblem(subjectsTaught);
+  const percent = Math.round((filledFields + (subjectsReady ? 1 : 0)) / 6 * 100);
 
   return <TeacherWorkspaceShell user={user} title="Set up your teaching profile" eyebrow="YOUR PUBLIC PROFILE · STEP 1 OF 1" onBack={onBack} onSignOut={onSignOut}>
     <div className="teacher-profile-setup-grid">
@@ -62,10 +84,11 @@ export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
         {loading && <p role="status">Loading your profile…</p>}
         <fieldset disabled={loading || busy}>
           <label>Profile headline<input name="headline" value={form.headline} onChange={update} placeholder="e.g. Grade 10 maths tutor" required maxLength="100"/></label>
+          <div className="teacher-setup-subjects">
+            <span className="teacher-inline-label">Subjects, topics and teaching levels</span>
+            <SubjectPicker subjects={subjects} value={subjectsTaught} onChange={setSubjectsTaught} disabled={loading || busy} idPrefix="profile" />
+          </div>
           <div className="teacher-form-columns">
-            <label>Subjects you teach<input name="subjects" value={form.subjects} onChange={update} placeholder="Mathematics, Physics" required maxLength="500"/></label>
-            <label>Student levels<input name="levels" value={form.levels} onChange={update} placeholder="Grade 9, Grade 10" required maxLength="500"/></label>
-            <label>Topics<input name="topics" value={form.topics} onChange={update} placeholder="Algebra, Trigonometry" required maxLength="1000"/></label>
             <label>Years of experience<input name="experience" type="number" min="0" max="60" value={form.experience} onChange={update} placeholder="6" required/></label>
             <label>Highest qualification<input name="qualification" value={form.qualification} onChange={update} placeholder="B.Sc. Mathematics" required maxLength="160"/></label>
             <label>Session fee (NPR)<input name="rate" type="number" min="0" max="100000" value={form.rate} onChange={update} placeholder="700" required/></label>
@@ -81,7 +104,7 @@ export function TeacherProfileSetupPage({ user, onBack, onSignOut }) {
         {error && <div className="teacher-error" role="alert">{error}</div>}
       </form>
       <aside className="teacher-setup-aside"><section className="teacher-panel"><span className="teacher-section-kicker">PROFILE CHECKLIST</span><h2>Make a good first impression</h2>
-        {[['Headline', form.headline], ['Subjects and topics', form.subjects && form.topics], ['Levels and experience', form.levels && form.experience], ['Qualification and fee', form.qualification && form.rate], ['About your teaching', form.about]].map(([label, done]) => <div className="teacher-check-row" key={label}><span>{done ? '✓' : '○'}</span>{label}</div>)}
+        {[['Headline', form.headline], ['Subjects, topics and levels', subjectsReady], ['Levels and experience', form.levels && form.experience], ['Qualification and fee', form.qualification && form.rate], ['About your teaching', form.about]].map(([label, done]) => <div className="teacher-check-row" key={label}><span>{done ? '✓' : '○'}</span>{label}</div>)}
         <div className="teacher-profile-progress-track"><i style={{ width: percent + '%' }}/></div><small>{percent}% complete</small>
       </section></aside>
     </div>

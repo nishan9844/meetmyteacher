@@ -8,6 +8,7 @@
     "dev:server": "node server/index.js",
     "start:server": "node server/index.js",
     "admin:promote": "node server/scripts/promote-admin.js",
+    "seed:subjects": "node server/scripts/seed-subjects.js",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"
   },

@@ -12,6 +12,7 @@ const subjectSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, unique: true, maxlength: 80 },
     topics: { type: [topicSchema], default: [] },
+    active: { type: Boolean, default: true, index: true },
   },
   { timestamps: true },
 );

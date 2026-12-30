@@ -40,6 +40,8 @@ export default function AdminDashboard({ user, onSignOut }) {
   const [roleFilter, setRoleFilter] = useState('all');
   const [newSubject, setNewSubject] = useState('');
   const [topicInputs, setTopicInputs] = useState({});
+  const [editSubject, setEditSubject] = useState(null);
+  const [editTopic, setEditTopic] = useState(null);
   const [commissionInput, setCommissionInput] = useState('10');
   const [savingCommission, setSavingCommission] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
@@ -240,6 +242,100 @@ export default function AdminDashboard({ user, onSignOut }) {
       } : current);
     } catch (reason) {
       setError(reason.message);
+    }
+  };
+
+  const replaceSubject = subject => setData(current => current ? {
+    ...current,
+    subjects: current.subjects.map(item => item._id === subject._id ? subject : item),
+  } : current);
+
+  const handleRenameSubject = async (subjectId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusyId(`subject-${subjectId}`);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/admin/subjects/${subjectId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Could not rename subject.');
+      replaceSubject(payload.subject);
+      setEditSubject(null);
+      showNotice(`Subject renamed to "${payload.subject.name}".`);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleToggleSubjectActive = async subject => {
+    setBusyId(`subject-${subject._id}`);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/admin/subjects/${subject._id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: subject.active === false }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Could not update subject.');
+      replaceSubject(payload.subject);
+      showNotice(`${payload.subject.name} ${payload.subject.active ? 'activated' : 'deactivated'}.`);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleDeleteSubject = async subject => {
+    if (!window.confirm(`Delete ${subject.name} and its topics?`)) return;
+    setBusyId(`subject-${subject._id}`);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/admin/subjects/${subject._id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Could not delete subject.');
+      setData(current => current ? { ...current, subjects: current.subjects.filter(item => item._id !== subject._id) } : current);
+      showNotice(`Deleted subject "${subject.name}".`);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleRenameTopic = async (subjectId, topicId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusyId(`topic-${subjectId}`);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/api/admin/subjects/${subjectId}/topics/${topicId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Could not rename topic.');
+      replaceSubject(payload.subject);
+      setEditTopic(null);
+      showNotice(`Topic renamed to "${trimmed}".`);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusyId('');
     }
   };
 
@@ -484,7 +580,36 @@ export default function AdminDashboard({ user, onSignOut }) {
         {(data?.subjects || []).map(subject => (
           <div className="ac-subject-group" key={subject._id}>
             <div className="ac-subject-title-row">
-              <h3>{subject.name}</h3>
+              {editSubject?.id === subject._id ? (
+                <form
+                  className="ac-inline-add ac-edit-row"
+                  onSubmit={event => { event.preventDefault(); handleRenameSubject(subject._id, editSubject.name); }}
+                >
+                  <input
+                    type="text"
+                    aria-label={`New name for ${subject.name}`}
+                    value={editSubject.name}
+                    onChange={event => setEditSubject({ id: subject._id, name: event.target.value })}
+                    maxLength={80}
+                  />
+                  <button type="submit" disabled={busyId === `subject-${subject._id}`}>Save</button>
+                  <button type="button" onClick={() => setEditSubject(null)}>Cancel</button>
+                </form>
+              ) : (
+                <>
+                  <h3>{subject.name}</h3>
+                  {subject.active === false && <span className="ac-subject-inactive">Inactive</span>}
+                  {fullView && (
+                    <div className="ac-subject-actions">
+                      <button type="button" onClick={() => setEditSubject({ id: subject._id, name: subject.name })}>Rename</button>
+                      <button type="button" disabled={busyId === `subject-${subject._id}`} onClick={() => handleToggleSubjectActive(subject)}>
+                        {subject.active === false ? 'Activate' : 'Deactivate'}
+                      </button>
+                      <button type="button" disabled={busyId === `subject-${subject._id}`} onClick={() => handleDeleteSubject(subject)}>Delete</button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
             <div className="ac-topic-pills">
               {subject.topics.map(topic => (
@@ -504,6 +629,16 @@ export default function AdminDashboard({ user, onSignOut }) {
                     <button
                       type="button"
                       className="ac-topic-remove"
+                      aria-label={`Rename ${topic.name}`}
+                      onClick={() => setEditTopic({ subjectId: subject._id, topicId: topic._id, name: topic.name })}
+                    >
+                      ✎
+                    </button>
+                  )}
+                  {fullView && (
+                    <button
+                      type="button"
+                      className="ac-topic-remove"
                       aria-label={`Remove ${topic.name}`}
                       onClick={() => handleDeleteTopic(subject._id, topic._id)}
                     >
@@ -516,6 +651,22 @@ export default function AdminDashboard({ user, onSignOut }) {
                 <span className="ac-topic-empty">No topics yet</span>
               )}
             </div>
+            {fullView && editTopic?.subjectId === subject._id && (
+              <form
+                className="ac-inline-add ac-edit-row ac-topic-add"
+                onSubmit={event => { event.preventDefault(); handleRenameTopic(subject._id, editTopic.topicId, editTopic.name); }}
+              >
+                <input
+                  type="text"
+                  aria-label="New topic name"
+                  value={editTopic.name}
+                  onChange={event => setEditTopic({ ...editTopic, name: event.target.value })}
+                  maxLength={80}
+                />
+                <button type="submit" disabled={busyId === `topic-${subject._id}`}>Save topic</button>
+                <button type="button" onClick={() => setEditTopic(null)}>Cancel</button>
+              </form>
+            )}
             {fullView && (
               <form className="ac-inline-add ac-topic-add" onSubmit={event => handleAddTopic(subject._id, event)}>
                 <input

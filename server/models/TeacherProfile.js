@@ -5,6 +5,13 @@ const resourceSchema = new mongoose.Schema({
   kind: { type: String, enum: ["doc", "quiz"], default: "doc" },
 }, { _id: false });
 
+// One entry for each subject the teacher selected: the subject ID, the topic IDs and the levels taught.
+const subjectsTaughtSchema = new mongoose.Schema({
+  subject: { type: mongoose.Schema.Types.ObjectId, ref: "Subject", required: true },
+  topics: [{ type: mongoose.Schema.Types.ObjectId, required: true }],
+  levels: [{ type: String, trim: true, maxlength: 40 }],
+}, { _id: false });
+
 const breakdownSchema = new mongoose.Schema({
   subject: { type: Number, min: 0, max: 30, default: 30 },
   topic: { type: Number, min: 0, max: 30, default: 25 },
@@ -19,6 +26,7 @@ const teacherProfileSchema = new mongoose.Schema({
   headline: { type: String, trim: true, maxlength: 100, default: "" },
   qualification: { type: String, trim: true, maxlength: 160, default: "" },
   otherSubjects: [{ type: String, trim: true, maxlength: 80 }],
+  subjectsTaught: { type: [subjectsTaughtSchema], default: [] },
   slug: { type: String, required: true, unique: true, trim: true, lowercase: true, maxlength: 80 },
   name: { type: String, required: true, trim: true, maxlength: 100 },
   firstName: { type: String, required: true, trim: true, maxlength: 60 },

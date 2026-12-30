@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import AdminDashboard from './AdminDashboard.jsx';
 import TeacherDashboard from './TeacherDashboard.jsx';
+import SubjectPicker, { selectionProblem, toSubjectsPayload } from './SubjectPicker.jsx';
 import { StudentHomePage, QuizAttemptPage, QuizResultPage, PaymentCheckoutPage, PaymentReceiptPage } from './LearningFlowPages.jsx';
 import { AssessmentPassedPage, CertificatePage, NotificationsPage, RateSessionPage, SessionManagePage } from './StudentMorePages.jsx';
 import {
@@ -56,7 +57,7 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [currentUser, setCurrentUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(protectedPages.includes(page));
-  const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
+  const [learningNeeds, setLearningNeeds] = useState({ level: 'Grade 10', subject: 'Mathematics', topic: 'Trigonometry', subjectId: '', topicId: '', goal: '', mode: 'Online', days: ['Mon', 'Wed'], startTime: '16:00', endTime: '19:00' });
   const [selectedTeacher, setSelectedTeacher] = useState(teachers[0]);
   const [teacherProfiles, setTeacherProfiles] = useState(teachers);
   const [studentTab, setStudentTab] = useState('home');
@@ -206,11 +207,33 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
   const signup = page === 'signup';
   const adminPortal = page === 'adminSignin';
   const [submitting, setSubmitting] = useState(false);
+  const [subjects, setSubjects] = useState([]);
+  const [subjectsTaught, setSubjectsTaught] = useState([]);
+
+  // Load the subject list when the teacher sign-up form is open.
+  useEffect(() => {
+    if (!(signup && mode === 'teacher')) return undefined;
+    let active = true;
+    fetch(`${API_URL}/api/subjects`)
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not load subjects.');
+        return data.subjects || [];
+      })
+      .then(list => { if (active) setSubjects(list); })
+      .catch(() => { if (active) setMessage('Could not load subjects. Check that the API is running and reload.'); });
+    return () => { active = false; };
+  }, [signup, mode, setMessage]);
+
   const submit = async e => {
     e.preventDefault();
     if (submitting) return;
-    setSubmitting(true);
     setMessage('');
+    if (signup && mode === 'teacher') {
+      const problem = selectionProblem(subjectsTaught);
+      if (problem) { setMessage(problem); return; }
+    }
+    setSubmitting(true);
     const form = new FormData(e.currentTarget);
     const payload = { email: form.get('email'), password: form.get('password') };
     if (signup) {
@@ -219,9 +242,7 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
         Object.assign(payload, {
           qualification: form.get('qualification'),
           yearsExperience: Number(form.get('yearsExperience')),
-          subjects: form.get('subjects'),
-          topics: form.get('topics'),
-          levels: form.get('levels'),
+          subjectsTaught: toSubjectsPayload(subjectsTaught),
           rate: Number(form.get('rate')),
           phone: form.get('phone'),
           about: form.get('about'),
@@ -229,7 +250,9 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
       }
     } else {
       payload.remember = form.get('remember') === 'on';
+      // Send the chosen role so the backend can reject the wrong portal.
       if (adminPortal) payload.adminPortal = true;
+      else payload.role = mode;
     }
     try {
       const response = await fetch(`${API_URL}/api/auth/${signup ? 'signup' : 'signin'}`, {
@@ -255,9 +278,9 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
         <p className="auth-help">Teacher accounts are reviewed by an administrator before teaching features are enabled.</p>
         <label className="auth-field"><span>Highest qualification</span><input name="qualification" required maxLength="160" placeholder="e.g. M.Sc. Mathematics"/></label>
         <label className="auth-field"><span>Teaching experience (years)</span><input name="yearsExperience" required type="number" min="0" max="60" step="1" placeholder="e.g. 4"/></label>
-        <label className="auth-field"><span>Subject expertise</span><input name="subjects" required maxLength="500" placeholder="Mathematics, Physics"/></label>
-        <label className="auth-field"><span>Topic expertise</span><input name="topics" required maxLength="1000" placeholder="Trigonometry, Algebra"/></label>
-        <label className="auth-field"><span>Education levels</span><input name="levels" required maxLength="500" placeholder="Grade 9, Grade 10, Grade 12"/></label>
+        <div className="auth-field"><span>Subjects, topics and levels you teach</span>
+          <SubjectPicker subjects={subjects} value={subjectsTaught} onChange={setSubjectsTaught} idPrefix="signup" />
+        </div>
         <label className="auth-field"><span>Session fee (NPR)</span><input name="rate" required type="number" min="0" max="100000" step="1" placeholder="e.g. 700"/></label>
         <label className="auth-field"><span>Contact number</span><input name="phone" required type="tel" maxLength="30" placeholder="+977 98XXXXXXXX"/></label>
         <label className="auth-field"><span>Short biography</span><textarea name="about" required maxLength="1200" rows="3" placeholder="What and how do you teach?"></textarea></label>

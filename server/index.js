@@ -8,6 +8,8 @@ import adminRoutes from "./routes/admin.js";
 import sessionRequestRoutes from "./routes/sessionRequests.js";
 import teacherRoutes from "./routes/teachers.js";
 import materialRoutes from "./routes/materials.js";
+import subjectRoutes from "./routes/subjects.js";
+import requirementRoutes from "./routes/requirements.js";
 import { requireDatabase } from "./middleware/database.js";
 
 const app = express();
@@ -22,6 +24,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin", requireDatabase, adminRoutes);
 app.use("/api/teachers", requireDatabase, teacherRoutes);
 app.use("/api/materials", requireDatabase, materialRoutes);
+app.use("/api/subjects", requireDatabase, subjectRoutes);
+app.use("/api/requirements", requireDatabase, requirementRoutes);
 app.use("/api/session-requests", requireDatabase, sessionRequestRoutes);
 
 app.get("/api/health", (_request, response) => {
