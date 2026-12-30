@@ -31,3 +31,22 @@ export function requireAdmin(request, response, next) {
   }
   return next();
 }
+
+export function requireRole(...roles) {
+  return (request, response, next) => {
+    if (!roles.includes(request.user?.role)) {
+      return response.status(403).json({ message: "You do not have permission to access this resource." });
+    }
+    return next();
+  };
+}
+
+export function requireApprovedTeacher(request, response, next) {
+  if (request.user?.role !== "teacher") {
+    return response.status(403).json({ message: "A teacher account is required." });
+  }
+  if (request.user.verificationStatus !== "approved") {
+    return response.status(403).json({ message: "Your teacher account is pending administrator approval." });
+  }
+  return next();
+}

@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import TeacherProfile from "../models/TeacherProfile.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireDatabase } from "../middleware/database.js";
 
@@ -28,12 +29,51 @@ function makeToken(user, remember = true) {
 }
 
 function publicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    ...(user.role === "teacher" ? { verificationStatus: user.verificationStatus || "pending" } : {}),
+  };
+}
+
+function parseList(value, maxItems, maxLength) {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  const items = [...new Set(raw.map(item => (typeof item === "string" ? item.trim() : "")).filter(Boolean))];
+  if (!items.length || items.length > maxItems || items.some(item => item.length > maxLength)) return null;
+  return items;
+}
+
+function teacherRegistration(body) {
+  const qualification = typeof body.qualification === "string" ? body.qualification.trim() : "";
+  const about = typeof body.about === "string" ? body.about.trim() : "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const yearsExperience = Number(body.yearsExperience);
+  const rate = Number(body.rate);
+  const subjects = parseList(body.subjects, 10, 80);
+  const topics = parseList(body.topics, 30, 80);
+  const levels = parseList(body.levels, 20, 40);
+
+  if (!qualification || qualification.length > 160) return { message: "Enter your highest qualification (1 to 160 characters)." };
+  if (!Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 60) {
+    return { message: "Teaching experience must be a whole number of years from 0 to 60." };
+  }
+  if (!about || about.length > 1200) return { message: "Enter a short biography of 1 to 1200 characters." };
+  if (!phone || phone.length < 5 || phone.length > 30) return { message: "Enter a contact number of 5 to 30 characters." };
+  if (body.rate === "" || body.rate == null || !Number.isFinite(rate) || rate < 0 || rate > 100000) {
+    return { message: "Session fee must be a number from 0 to 100000." };
+  }
+  if (!subjects || !topics || !levels) {
+    return { message: "Add at least one subject, topic and education level. Use commas to separate items." };
+  }
+  return { qualification, about, phone, yearsExperience, rate, subjects, topics, levels };
 }
 
 router.post("/signup", requireDatabase, async (request, response) => {
   try {
-    const { name, email, password, role } = request.body ?? {};
+    const body = request.body ?? {};
+    const { name, email, password, role } = body;
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
     const normalizedName = typeof name === "string" ? name.trim() : "";
 
@@ -50,12 +90,66 @@ router.post("/signup", requireDatabase, async (request, response) => {
       return response.status(400).json({ message: "Choose Student or Teacher to create your account." });
     }
 
+    let profileInput = null;
+    if (role === "teacher") {
+      profileInput = teacherRegistration(body);
+      if (profileInput.message) return response.status(400).json({ message: profileInput.message });
+    }
+
     if (await User.exists({ email: normalizedEmail })) {
       return response.status(409).json({ message: "An account with this email already exists. Sign in instead." });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await User.create({ name: normalizedName, email: normalizedEmail, passwordHash, role });
+    const user = await User.create({
+      name: normalizedName,
+      email: normalizedEmail,
+      passwordHash,
+      role,
+      phone: profileInput?.phone || "",
+      verificationStatus: role === "teacher" ? "pending" : "approved",
+    });
+
+    if (profileInput) {
+      const nameParts = normalizedName.split(/\s+/);
+      const { qualification, about, yearsExperience, rate, subjects, topics, levels } = profileInput;
+      try {
+        await TeacherProfile.create({
+          userId: user._id,
+          slug: `teacher-${user.id}`,
+          name: normalizedName,
+          firstName: nameParts[0],
+          initials: nameParts.map(part => part[0]).join("").slice(0, 2).toUpperCase(),
+          avatarTone: "mint",
+          headline: `${subjects[0]} teacher`.slice(0, 100),
+          qualification,
+          subject: subjects[0],
+          otherSubjects: subjects.slice(1),
+          topics,
+          allTopics: topics,
+          levels,
+          yearsExperience,
+          rate,
+          about,
+          detail: `${levels[0]} · ${yearsExperience} years experience`.slice(0, 140),
+          profileMeta: `${subjects[0]} teacher · ${yearsExperience} years · ${levels.join(", ")}`.slice(0, 160),
+          whyMatch: `Teaches ${subjects[0]} at ${levels.join(", ")}.`.slice(0, 300),
+          availability: "No times listed",
+          hasFreeSlot: false,
+          slots: [],
+          modes: ["Online"],
+          rating: null,
+          reviews: 0,
+          score: 0,
+          breakdown: { subject: 0, topic: 0, level: 0, availability: 0, rating: 0, ratingLabel: "New teacher" },
+          active: false,
+        });
+      } catch (profileError) {
+        await User.deleteOne({ _id: user._id });
+        throw profileError;
+      }
+    }
+
     response.cookie(sessionCookie, makeToken(user), cookieOptions());
     return response.status(201).json({ user: publicUser(user) });
   } catch (error) {

@@ -3,7 +3,19 @@ import { TeacherProfileSetupPage, TeacherResourcesPage } from './TeacherWorkspac
 
 const teacherLinks = ['Dashboard', 'Requests', 'Availability', 'Resources and quizzes', 'My profile'];
 
+function TeacherAccountStatus({ user, onSignOut }) {
+  const rejected = user.verificationStatus === 'rejected';
+  return <main className="teacher-dashboard"><header className="teacher-topbar"><a className="brand" href="/dashboard"><span className="brand-mark">m</span><span>Meet My Teacher<span className="brand-dot">.</span></span></a><div className="teacher-account"><span className="teacher-account-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span>{user.name}</span><button onClick={onSignOut}>Sign out</button></div></header>
+    <div className="teacher-dashboard-shell"><section className="teacher-welcome"><div><span className="eyebrow"><span className="eyebrow-dot"/> TEACHER ACCOUNT · {rejected ? 'NOT APPROVED' : 'PENDING REVIEW'}</span><h1>{rejected ? <>Your application was <em>not approved.</em></> : <>Your account is <em>pending review.</em></>}</h1><p>{rejected ? 'An administrator has reviewed your teacher application. Contact platform support if you need more details or want to ask for a new review.' : 'Thanks for registering as a teacher. An administrator will review your profile. Teaching features and your public profile become available after approval.'}</p></div></section>
+      <section className="teacher-panel"><span className="teacher-section-kicker">WHAT HAPPENS NEXT</span><p>{rejected ? 'You can still sign in, but teaching tools are disabled. Contact platform support to request another review.' : 'Once an administrator approves your account, you can manage session requests, publish resources and quizzes, and appear in student search results.'}</p></section></div></main>;
+}
+
 export default function TeacherDashboard({ user, onSignOut }) {
+  if (user.verificationStatus !== 'approved') return <TeacherAccountStatus user={user} onSignOut={onSignOut} />;
+  return <ApprovedTeacherDashboard user={user} onSignOut={onSignOut} />;
+}
+
+function ApprovedTeacherDashboard({ user, onSignOut }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

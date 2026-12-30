@@ -117,7 +117,15 @@ async function ensureTeacherProfiles() {
 router.get("/", requireAuth, async (request, response) => {
   try {
     await ensureTeacherProfiles();
-    const profiles = await TeacherProfile.find({ active: true }).sort({ score: -1, name: 1 }).lean();
+    const approvedTeachers = await User.find({
+      role: "teacher",
+      verificationStatus: "approved",
+      status: { $ne: "deactivated" },
+    }).select("_id").lean();
+    const profiles = await TeacherProfile.find({
+      active: true,
+      $or: [{ seedProfile: true }, { userId: { $in: approvedTeachers.map(teacher => teacher._id) } }],
+    }).sort({ score: -1, name: 1 }).lean();
     const materials = await LearningMaterial.find({ teacher: { $in: profiles.map(p => p.userId).filter(Boolean) } })
       .select("teacher title kind topic").lean();
     return response.json({ teachers: profiles.map(profile => ({

@@ -15,8 +15,13 @@ const types = {
 };
 router.use(requireAuth);
 const clean = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
-const teacherOnly = (req, res, next) => req.user.role === "teacher"
-  ? next() : res.status(403).json({ message: "A teacher account is required." });
+const teacherOnly = (req, res, next) => {
+  if (req.user.role !== "teacher") return res.status(403).json({ message: "A teacher account is required." });
+  if (req.user.verificationStatus !== "approved") {
+    return res.status(403).json({ message: "Your teacher account is pending administrator approval." });
+  }
+  return next();
+};
 const studentOnly = (req, res, next) => req.user.role === "student"
   ? next() : res.status(403).json({ message: "A student account is required." });
 

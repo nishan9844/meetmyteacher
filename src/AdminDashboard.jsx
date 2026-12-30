@@ -107,7 +107,7 @@ export default function AdminDashboard({ user, onSignOut }) {
     setBusyId(verificationId);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/api/admin/verifications/${verificationId}`, {
+      const response = await fetch(`${API_URL}/api/admin/teachers/${verificationId}/verification`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -118,12 +118,12 @@ export default function AdminDashboard({ user, onSignOut }) {
       setData(current => current ? {
         ...current,
         metrics: payload.metrics || current.metrics,
-        verifications: current.verifications.map(item => item._id === verificationId ? payload.verification : item),
+        teacherAccounts: (current.teacherAccounts || []).map(item => item._id === verificationId ? payload.teacher : item),
       } : current);
       if (selectedTeacher?._id === verificationId) {
         setSelectedTeacher(null);
       }
-      showNotice(`${payload.verification.name} marked as ${status}.`);
+      showNotice(`${payload.teacher.name} marked as ${status}.`);
     } catch (reason) {
       setError(reason.message);
     } finally {
@@ -274,12 +274,12 @@ export default function AdminDashboard({ user, onSignOut }) {
   };
 
   const pendingVerifications = useMemo(
-    () => (data?.verifications || []).filter(item => item.status === 'pending'),
+    () => (data?.teacherAccounts || []).filter(item => item.status === 'pending'),
     [data],
   );
 
   const reviewedVerifications = useMemo(
-    () => (data?.verifications || []).filter(item => item.status !== 'pending'),
+    () => (data?.teacherAccounts || []).filter(item => item.status !== 'pending'),
     [data],
   );
 
@@ -320,7 +320,7 @@ export default function AdminDashboard({ user, onSignOut }) {
   const displayAdminName = user?.name && user.name.toLowerCase() !== 'admin' ? user.name : 'Administrator';
 
   const renderVerificationCard = (fullView = false) => {
-    const list = fullView ? (data?.verifications || []) : pendingVerifications;
+    const list = fullView ? (data?.teacherAccounts || []) : pendingVerifications;
     return (
       <section className="ac-card" aria-labelledby="ac-verification-heading">
         <div className="ac-card-head">
@@ -354,6 +354,7 @@ export default function AdminDashboard({ user, onSignOut }) {
                   {teacher.subject}
                   {teacher.topics?.length ? ` · ${teacher.topics.join(', ')}` : ''}
                   {teacher.level ? ` · ${teacher.level}` : ''}
+                  {teacher.email ? ` · ${teacher.email}` : ''}
                 </p>
                 <button
                   type="button"
@@ -450,7 +451,7 @@ export default function AdminDashboard({ user, onSignOut }) {
                 return (
                   <tr key={item.id}>
                     <td className="ac-user-name">{item.name}</td>
-                    <td className="ac-user-role">{formatRole(item.role)}</td>
+                    <td className="ac-user-role">{formatRole(item.role)}{item.role === 'teacher' && item.verificationStatus ? ` · ${formatRole(item.verificationStatus)}` : ''}</td>
                     <td>
                       <span className={`ac-status-pill ${isDeactivated ? 'deactivated' : 'active'}`}>
                         {isDeactivated ? 'Deactivated' : 'Active'}
@@ -778,9 +779,21 @@ export default function AdminDashboard({ user, onSignOut }) {
                   <dd>{selectedTeacher.email}</dd>
                 </div>
               )}
-            </dl>
+            {selectedTeacher.phone && (
+              <div>
+                <dt>Contact number</dt>
+                <dd>{selectedTeacher.phone}</dd>
+              </div>
+            )}
+            {selectedTeacher.rate != null && (
+              <div>
+                <dt>Session fee</dt>
+                <dd>NPR {selectedTeacher.rate}</dd>
+              </div>
+            )}
+          </dl>
 
-            {selectedTeacher.bio && <p className="ac-modal-bio">{selectedTeacher.bio}</p>}
+          {selectedTeacher.bio && <p className="ac-modal-bio">{selectedTeacher.bio}</p>}
 
             <section className="ac-detail-review-notes"><h3>Review checklist</h3><p>Confirm the teacher’s subject and grade level, experience, and attached qualification details before approving.</p><ul><li><span>✓</span> Profile information submitted</li><li><span>✓</span> Teaching subject and level listed</li><li><span>↗</span> Qualification evidence described below</li></ul></section></div>
 

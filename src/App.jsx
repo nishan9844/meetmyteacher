@@ -213,8 +213,21 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
     setMessage('');
     const form = new FormData(e.currentTarget);
     const payload = { email: form.get('email'), password: form.get('password') };
-    if (signup) Object.assign(payload, { name: form.get('name'), role: mode });
-    else {
+    if (signup) {
+      Object.assign(payload, { name: form.get('name'), role: mode });
+      if (mode === 'teacher') {
+        Object.assign(payload, {
+          qualification: form.get('qualification'),
+          yearsExperience: Number(form.get('yearsExperience')),
+          subjects: form.get('subjects'),
+          topics: form.get('topics'),
+          levels: form.get('levels'),
+          rate: Number(form.get('rate')),
+          phone: form.get('phone'),
+          about: form.get('about'),
+        });
+      }
+    } else {
       payload.remember = form.get('remember') === 'on';
       if (adminPortal) payload.adminPortal = true;
     }
@@ -238,6 +251,17 @@ function AuthPage({ page, mode, setMode, go, message, setMessage, onAuthenticate
       {signup && <label className="auth-field"><span>Full name</span><input name="name" required autoComplete="name" maxLength="100" placeholder="Your name"/></label>}
       <label className="auth-field"><span>Email</span><input name="email" required type="email" autoComplete="email" placeholder={mode === 'student' ? 'you@example.com' : 'you@school.edu.np'}/></label>
       <label className="auth-field"><span>Password</span><input name="password" required type="password" minLength="8" maxLength="128" autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'At least 8 characters' : 'Enter your password'}/></label>
+      {signup && mode === 'teacher' && <>
+        <p className="auth-help">Teacher accounts are reviewed by an administrator before teaching features are enabled.</p>
+        <label className="auth-field"><span>Highest qualification</span><input name="qualification" required maxLength="160" placeholder="e.g. M.Sc. Mathematics"/></label>
+        <label className="auth-field"><span>Teaching experience (years)</span><input name="yearsExperience" required type="number" min="0" max="60" step="1" placeholder="e.g. 4"/></label>
+        <label className="auth-field"><span>Subject expertise</span><input name="subjects" required maxLength="500" placeholder="Mathematics, Physics"/></label>
+        <label className="auth-field"><span>Topic expertise</span><input name="topics" required maxLength="1000" placeholder="Trigonometry, Algebra"/></label>
+        <label className="auth-field"><span>Education levels</span><input name="levels" required maxLength="500" placeholder="Grade 9, Grade 10, Grade 12"/></label>
+        <label className="auth-field"><span>Session fee (NPR)</span><input name="rate" required type="number" min="0" max="100000" step="1" placeholder="e.g. 700"/></label>
+        <label className="auth-field"><span>Contact number</span><input name="phone" required type="tel" maxLength="30" placeholder="+977 98XXXXXXXX"/></label>
+        <label className="auth-field"><span>Short biography</span><textarea name="about" required maxLength="1200" rows="3" placeholder="What and how do you teach?"></textarea></label>
+      </>}
       {!signup && <div className="auth-options"><label className="remember"><input name="remember" type="checkbox" defaultChecked/> <span>Keep me signed in</span></label><button type="button" className="forgot" onClick={() => setMessage('Password reset is not configured yet. Contact platform support for help.')}>Forgot password?</button></div>}
       {signup && <label className="remember terms"><input required type="checkbox"/> <span>I agree to the <a href="#terms" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Terms of Service</a> and <a href="#privacy" onClick={e => { e.preventDefault(); setMessage('Terms and privacy details will be added before launch.'); }}>Privacy Policy</a>.</span></label>}
       <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Please wait…' : signup ? 'Create account' : adminPortal ? 'Sign in to admin' : 'Sign in'} <span>↗</span></button>

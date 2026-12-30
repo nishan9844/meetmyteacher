@@ -19,7 +19,9 @@ The Vite app runs at `http://localhost:5173`. The Express API runs separately at
 4. In one terminal run `npm run dev:server`; in another run `npm run dev`.
 5. Visit `http://localhost:3001/api/health`. A connected database reports `{ "status": "ok", "database": "connected" }`.
 
-Sign-up and sign-in use the API at `/api/auth`. Passwords are hashed before storing, and the API returns an HTTP-only session cookie. New users can register as students or teachers; admin is not a public sign-up option. Successful registration and regular sign-in open `/dashboard`.
+Sign-up and sign-in use the API at `/api/auth`. Passwords are hashed before storing, and the API returns an HTTP-only session cookie. Students register with name, email and password. Teachers also submit their qualification, experience, subjects, topics, levels, session fee, contact number and biography. Admin is not a public sign-up option. Successful registration and regular sign-in open `/dashboard`.
+
+New teacher accounts start with `pending` verification status. Until an administrator approves the account, teaching functions (resources, quizzes, session requests, public profile) stay disabled and the teacher is hidden from discovery. An administrator approves or rejects teacher accounts from the admin dashboard, or with `PATCH /api/admin/teachers/:id/verification` using `{ "status": "approved" }` or `{ "status": "rejected" }`.
 
 ## Admin access
 

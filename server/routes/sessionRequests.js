@@ -8,6 +8,9 @@ router.get("/inbox", requireAuth, async (request, response) => {
   if (request.user.role !== "teacher") {
     return response.status(403).json({ message: "Only teacher accounts can view session requests." });
   }
+  if (request.user.verificationStatus !== "approved") {
+    return response.status(403).json({ message: "Your teacher account is pending administrator approval." });
+  }
   const requests = await SessionRequest.find({ $expr: { $eq: [{ $toLower: "$teacherName" }, request.user.name.trim().toLowerCase()] } })
     .populate("student", "name")
     .sort({ createdAt: -1 })
@@ -32,6 +35,9 @@ router.patch("/:requestId", requireAuth, async (request, response) => {
   }
   if (request.user.role !== "teacher") {
     return response.status(403).json({ message: "Only teacher accounts can update session requests." });
+  }
+  if (request.user.verificationStatus !== "approved") {
+    return response.status(403).json({ message: "Your teacher account is pending administrator approval." });
   }
   const { status } = request.body ?? {};
   if (!["accepted", "declined"].includes(status)) {

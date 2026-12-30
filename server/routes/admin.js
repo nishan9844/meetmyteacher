@@ -1,7 +1,7 @@
-import crypto from "node:crypto";
 import { Router } from "express";
-import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import User from "../models/User.js";
+import TeacherProfile from "../models/TeacherProfile.js";
 import SessionRequest from "../models/SessionRequest.js";
 import TeacherVerification from "../models/TeacherVerification.js";
 import Subject from "../models/Subject.js";
@@ -16,58 +16,13 @@ async function ensureSeedData() {
   if (seedPromise) return seedPromise;
 
   seedPromise = (async () => {
-    const [verificationCount, subjectCount, settingExists, transactionCount, nonAdminUserCount] = await Promise.all([
-      TeacherVerification.countDocuments(),
+    const [subjectCount, settingExists, transactionCount] = await Promise.all([
       Subject.countDocuments(),
       PlatformSetting.exists({ key: "default" }),
       Transaction.countDocuments(),
-      User.countDocuments({ role: { $ne: "admin" } }),
     ]);
 
     const tasks = [];
-
-    if (verificationCount === 0) {
-      tasks.push(
-        TeacherVerification.insertMany([
-          {
-            name: "Mina Shrestha",
-            email: "mina.shrestha@meetmyteacher.local",
-            subject: "Physics",
-            topics: ["Optics", "Mechanics", "Waves"],
-            level: "Grade 11–12",
-            experience: "6 years teaching NEB Physics",
-            certificateTitle: "Qualification certificate uploaded",
-            certificateSummary: "M.Sc. Physics transcript & Higher Secondary Teaching License attached.",
-            bio: "Specializes in visual intuition for ray optics, rotational mechanics, and wave superposition.",
-            status: "pending",
-          },
-          {
-            name: "Suman Basnet",
-            email: "suman.basnet@meetmyteacher.local",
-            subject: "Computer Science",
-            topics: ["C Programming", "DBMS"],
-            level: "Bachelor",
-            experience: "5 years undergraduate CS mentoring",
-            certificateTitle: "Qualification certificate uploaded",
-            certificateSummary: "B.E. Computer Engineering degree certificate & course portfolio attached.",
-            bio: "Helps bachelor students master pointers, memory models, SQL normalization, and transactions.",
-            status: "pending",
-          },
-          {
-            name: "Kabita Poudel",
-            email: "kabita.poudel@meetmyteacher.local",
-            subject: "Mathematics",
-            topics: ["Calculus", "Vectors"],
-            level: "Grade 11–12",
-            experience: "7 years Grade 11–12 Mathematics tutoring",
-            certificateTitle: "Qualification certificate uploaded",
-            certificateSummary: "M.Sc. Mathematics degree certificate & verified teaching record attached.",
-            bio: "Guides students step by step through differential calculus, integration, and 3D vectors.",
-            status: "pending",
-          },
-        ]),
-      );
-    }
 
     if (subjectCount === 0) {
       tasks.push(
@@ -126,35 +81,6 @@ async function ensureSeedData() {
       );
     }
 
-    if (nonAdminUserCount === 0) {
-      const placeholderPassword = await bcrypt.hash(crypto.randomBytes(24).toString("hex"), 10);
-      tasks.push(
-        User.insertMany([
-          {
-            name: "Aarav Sharma",
-            email: "aarav.sharma@meetmyteacher.local",
-            passwordHash: placeholderPassword,
-            role: "student",
-            status: "active",
-          },
-          {
-            name: "Prakash Thapa",
-            email: "prakash.thapa@meetmyteacher.local",
-            passwordHash: placeholderPassword,
-            role: "teacher",
-            status: "active",
-          },
-          {
-            name: "Ramesh Bhandari",
-            email: "ramesh.bhandari@meetmyteacher.local",
-            passwordHash: placeholderPassword,
-            role: "teacher",
-            status: "deactivated",
-          },
-        ]),
-      );
-    }
-
     await Promise.all(tasks);
   })().finally(() => {
     seedPromise = null;
@@ -170,17 +96,15 @@ async function computeMetrics() {
     teachers,
     admins,
     awaitingVerification,
-    approvedVerifications,
-    activeTeachers,
+    verifiedTeachers,
     openSessionRequests,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ role: "student" }),
     User.countDocuments({ role: "teacher" }),
     User.countDocuments({ role: "admin" }),
-    TeacherVerification.countDocuments({ status: "pending" }),
-    TeacherVerification.countDocuments({ status: "approved" }),
-    User.countDocuments({ role: "teacher", status: { $ne: "deactivated" } }),
+    User.countDocuments({ role: "teacher", verificationStatus: "pending" }),
+    User.countDocuments({ role: "teacher", verificationStatus: "approved", status: { $ne: "deactivated" } }),
     SessionRequest.countDocuments({ status: "pending" }),
   ]);
 
@@ -192,33 +116,63 @@ async function computeMetrics() {
     metrics: {
       awaitingVerification,
       registeredStudents: students,
-      verifiedTeachers: activeTeachers + approvedVerifications,
+      verifiedTeachers,
       openSessionRequests,
     },
+  };
+}
+
+function shapeTeacherAccount(user, profile) {
+  const levels = profile?.levels || [];
+  const years = profile?.yearsExperience;
+  return {
+    _id: user._id,
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone || "",
+    status: user.verificationStatus || "pending",
+    userStatus: user.status || "active",
+    subject: profile?.subject || "Not set",
+    topics: profile?.topics || [],
+    level: levels.length ? levels.join(", ") : "Not set",
+    qualification: profile?.qualification || "",
+    yearsExperience: Number.isFinite(years) ? years : null,
+    experience: Number.isFinite(years) ? `${years} year${years === 1 ? "" : "s"} teaching experience` : "Not set",
+    rate: profile?.rate ?? null,
+    bio: profile?.about || "",
+    about: profile?.about || "",
+    certificateTitle: profile?.qualification ? `Qualification: ${profile.qualification}` : "Teacher account application",
+    certificateSummary: "Registered teacher account. Review the profile details submitted at registration.",
+    createdAt: user.createdAt,
+    reviewedAt: user.verificationReviewedAt || null,
   };
 }
 
 router.get("/overview", requireAuth, requireAdmin, async (_request, response) => {
   try {
     await ensureSeedData();
-    const [counts, verifications, users, subjects, setting, transactions] = await Promise.all([
+    const [counts, teacherUsers, users, subjects, setting, transactions] = await Promise.all([
       computeMetrics(),
-      TeacherVerification.find().sort({ status: 1, createdAt: 1 }).lean(),
-      User.find({ role: { $ne: "admin" } }).select("name email role status createdAt").sort({ createdAt: 1 }).lean(),
+      User.find({ role: "teacher" }).select("name email phone role status verificationStatus verificationReviewedAt createdAt").sort({ createdAt: 1 }).lean(),
+      User.find({ role: { $ne: "admin" } }).select("name email role status verificationStatus createdAt").sort({ createdAt: 1 }).lean(),
       Subject.find().sort({ createdAt: 1 }).lean(),
       PlatformSetting.findOne({ key: "default" }).lean(),
       Transaction.find().sort({ createdAt: 1 }).lean(),
     ]);
+    const teacherProfiles = await TeacherProfile.find({ userId: { $in: teacherUsers.map(u => u._id) } }).lean();
+    const profileByUser = new Map(teacherProfiles.map(profile => [String(profile.userId), profile]));
 
     return response.json({
       ...counts,
-      verifications,
+      teacherAccounts: teacherUsers.map(u => shapeTeacherAccount(u, profileByUser.get(String(u._id)))),
       users: users.map(u => ({
         id: u._id,
         name: u.name,
         email: u.email,
         role: u.role,
         status: u.status || "active",
+        verificationStatus: u.verificationStatus || "pending",
         createdAt: u.createdAt,
       })),
       subjects,
@@ -228,6 +182,39 @@ router.get("/overview", requireAuth, requireAdmin, async (_request, response) =>
   } catch (error) {
     console.error("Failed to load admin overview:", error.message);
     return response.status(500).json({ message: "Could not load the admin console." });
+  }
+});
+
+router.patch("/teachers/:id/verification", requireAuth, requireAdmin, async (request, response) => {
+  const { status } = request.body ?? {};
+  if (!["approved", "rejected"].includes(status)) {
+    return response.status(400).json({ message: "Choose approved or rejected." });
+  }
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(404).json({ message: "Teacher account not found." });
+  }
+
+  try {
+    const teacher = await User.findOneAndUpdate(
+      { _id: request.params.id, role: "teacher" },
+      { $set: { verificationStatus: status, verificationReviewedAt: new Date(), verificationReviewedBy: request.user._id } },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!teacher) {
+      return response.status(404).json({ message: "Teacher account not found." });
+    }
+
+    const profile = await TeacherProfile.findOneAndUpdate(
+      { userId: teacher._id },
+      { $set: { active: status === "approved" } },
+      { returnDocument: "after" },
+    ).lean();
+
+    const counts = await computeMetrics();
+    return response.json({ teacher: shapeTeacherAccount(teacher, profile), metrics: counts.metrics });
+  } catch (error) {
+    console.error("Teacher verification update failed:", error.message);
+    return response.status(400).json({ message: "Could not update teacher verification status." });
   }
 });
 
